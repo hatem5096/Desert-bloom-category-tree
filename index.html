@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Desert Bloom · Brand Product Category Tree</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .canvas-bg {
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .node-label {
+      font-family: 'Inter', sans-serif;
+      paint-order: stroke;
+      stroke: #f8fafc;
+      stroke-width: 4px;
+      stroke-linejoin: round;
+      user-select: none;
+    }
+    .link-path {
+      fill: none;
+      transition: stroke-opacity 0.2s ease, stroke-width 0.2s ease;
+    }
+    .node-group {
+      cursor: pointer;
+    }
+    .node-circle {
+      transition: r 0.15s ease, stroke-width 0.15s ease;
+    }
+    .node-group:hover .node-circle {
+      stroke-width: 3px;
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-20">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+          DB
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+              Brand Product Category Tree
+            </h1>
+            <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+              <span id="syncStatusDot" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              <span id="syncStatusText">Connecting to Sheet...</span>
+            </span>
+          </div>
+          <p id="headerSubtitle" class="text-xs text-slate-500">
+            5-Level Taxonomy &middot; 4 Departments &middot; 156 Leaf Segments &middot; Synced with Google Sheets
+          </p>
+        </div>
+      </div>
+
+      <!-- Layout, Depth & Sync Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex items-center gap-1">
+          <button id="btnSyncSheet" type="button" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-teal-700 hover:bg-teal-800 text-white shadow-sm transition">
+            Sync Sheet
+          </button>
+          <button id="btnSheetConfig" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition">
+            Sheet Source
+          </button>
+          <label for="csvFileInput" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer transition">
+            Import CSV
+          </label>
+          <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+        </div>
+
+        <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200" role="group" aria-label="Diagram Layout">
+          <button id="btnLayoutHorizontal" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition">
+            Horizontal Tree
+          </button>
+          <button id="btnLayoutRadial" type="button" class="px-2.5 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition">
+            Radial Tree
+          </button>
+        </div>
+
+        <div class="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200" role="group" aria-label="Expand Depth">
+          <span class="text-[11px] font-medium text-slate-500 px-2">Depth:</span>
+          <button data-depth="1" type="button" class="depth-btn px-2 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition">L1</button>
+          <button data-depth="2" type="button" class="depth-btn px-2 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition">L2</button>
+          <button data-depth="3" type="button" class="depth-btn px-2 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition">L3</button>
+          <button data-depth="4" type="button" class="depth-btn px-2 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition">L4</button>
+          <button data-depth="5" type="button" class="depth-btn px-2 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition">L5 All</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Filter & Search Bar -->
+  <section class="bg-white/90 border-b border-slate-200 px-4 py-2.5">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2.5">
+      <div id="deptPills" class="flex flex-wrap items-center gap-1.5"></div>
+
+      <div class="flex items-center gap-2 w-full sm:w-auto">
+        <div class="relative flex-1 sm:w-64">
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Search category or code (e.g. SPF, 2.3)..."
+            class="w-full pl-3 pr-16 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 focus:bg-white transition"
+          />
+          <button
+            id="clearSearchBtn"
+            type="button"
+            class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-medium text-slate-500 hover:text-slate-800 px-1.5 py-0.5 rounded bg-slate-200/70"
+          >
+            Clear
+          </button>
+        </div>
+        <span id="searchCount" class="text-xs font-medium text-teal-700 whitespace-nowrap hidden"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-4 p-3 sm:p-4">
+    <!-- Diagram Canvas -->
+    <div class="lg:col-span-8 xl:col-span-9 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden relative min-h-[520px] lg:min-h-[680px]">
+      <!-- Canvas Top Overlay Toolbar -->
+      <div class="flex items-center justify-between px-3 py-2 border-b border-slate-100 bg-white/95 z-10">
+        <div class="flex items-center gap-3 text-xs text-slate-500">
+          <span id="visibleStats" class="font-medium text-slate-700">Showing 20 nodes</span>
+          <span class="hidden sm:inline text-slate-300">|</span>
+          <span class="hidden sm:inline">Click a node to expand/collapse &amp; inspect &middot; Drag to pan &middot; Scroll to zoom</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btnZoomOut" type="button" title="Zoom Out" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm flex items-center justify-center transition">&minus;</button>
+          <button id="btnZoomIn" type="button" title="Zoom In" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm flex items-center justify-center transition">+</button>
+          <button id="btnFitView" type="button" class="px-2.5 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition">Fit</button>
+          <button id="btnExportSvg" type="button" class="px-2.5 h-7 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition">Export SVG</button>
+        </div>
+      </div>
+
+      <!-- SVG Container -->
+      <div id="diagramContainer" class="flex-1 canvas-bg relative overflow-hidden">
+        <svg id="treeSvg" class="w-full h-full block"></svg>
+      </div>
+
+      <!-- Legend Footer -->
+      <div class="px-3 py-2 border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div id="legendDepts" class="flex flex-wrap items-center gap-3"></div>
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-700 inline-block"></span>Collapsed branch</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full border-2 border-slate-700 bg-white inline-block"></span>Expanded / Leaf</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Node Inspector Panel -->
+    <aside class="lg:col-span-4 xl:col-span-3 mt-3 lg:mt-0 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden max-h-[680px]">
+      <div class="px-4 py-3 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">Node Inspector</h2>
+        <span id="inspectorLevelBadge" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-200 text-slate-700">Root</span>
+      </div>
+
+      <div id="inspectorBody" class="p-4 flex-1 overflow-y-auto scrollbar-thin space-y-4">
+        <div>
+          <h3 id="inspectorName" class="text-base font-bold text-slate-900 leading-snug">Brand Catalog</h3>
+          <div class="mt-2 grid grid-cols-2 gap-2">
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
+              <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Category Code</div>
+              <div id="inspectorCode" class="text-xs font-mono font-semibold text-slate-800 mt-0.5">ROOT</div>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
+              <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Parent Code</div>
+              <div id="inspectorParentCode" class="text-xs font-mono font-semibold text-slate-800 mt-0.5">&mdash;</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-teal-50/60 border border-teal-100 rounded-lg p-2.5 text-center">
+            <div id="inspectorDirectCount" class="text-lg font-bold text-teal-800">4</div>
+            <div class="text-[11px] text-teal-700">Direct Subcategories</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-center">
+            <div id="inspectorLeafCount" class="text-lg font-bold text-slate-800">156</div>
+            <div class="text-[11px] text-slate-600">Total Leaf Segments</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Full Taxonomy Path</span>
+            <button id="btnCopyPath" type="button" class="text-[11px] font-semibold text-teal-700 hover:text-teal-900 transition">Copy Path</button>
+          </div>
+          <div id="inspectorPath" class="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2.5 leading-relaxed break-words">
+            Brand Catalog
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span id="childrenListTitle" class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Direct Children</span>
+            <button id="btnToggleNodeExpand" type="button" class="text-[11px] font-semibold text-teal-700 hover:text-teal-900 hidden">Expand Branch</button>
+          </div>
+          <div id="inspectorChildren" class="space-y-1.5"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Google Sheet Source Modal -->
+  <div id="sheetModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-900">Google Sheets Dynamic Data Source</h2>
+        <button id="btnCloseModal" type="button" class="text-slate-400 hover:text-slate-700 text-lg leading-none font-bold">&times;</button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <p class="text-slate-600 leading-relaxed">
+          This diagram automatically pulls live rows from your <strong>Brand Product Category Tree</strong> Google Sheet. Any rows you add, rename, or reorganize in the Sheet appear here when you click <strong>Sync Sheet</strong>.
+        </p>
+        <div>
+          <label for="inputSheetId" class="block font-semibold text-slate-700 mb-1">Google Sheet ID or URL</label>
+          <input id="inputSheetId" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        </div>
+        <div>
+          <label for="inputSheetTab" class="block font-semibold text-slate-700 mb-1">Tab Name</label>
+          <input id="inputSheetTab" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-[11px] text-slate-600 space-y-1">
+          <div class="font-semibold text-slate-800">Sharing requirement for live browser sync:</div>
+          <div>Set the Google Sheet sharing to <strong>Anyone with the link &rarr; Viewer</strong> (or <em>File &rarr; Share &rarr; Publish to web</em>). If you prefer to keep the Sheet strictly private, the app uses its embedded snapshot and you can load updates anytime via <strong>Import CSV</strong>.</div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <a id="openSheetLink" href="https://docs.google.com/spreadsheets/d/1_g_EArbhsBF0wZRyXgrgpmIrMyAA_PoNa6-o5IPfkbM/edit" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium transition">
+            Open Google Sheet
+          </a>
+          <button id="btnSaveAndSync" type="button" class="px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold transition">
+            Save &amp; Sync Now
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <script>
+    const DEFAULT_SHEET_ID = '1_g_EArbhsBF0wZRyXgrgpmIrMyAA_PoNa6-o5IPfkbM';
+    const DEFAULT_SHEET_TAB = 'Category Tree';
+    const FALLBACK_ROWS = [{"code": "1.1.1.1.1", "parent": "1.1.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Cleansers & Exfoliants", "l4": "Foaming & Gel Cleansers", "l5": "Acne-Prone & Oily Skin (Salicylic Acid)", "path": "Pharmaceutical Cosmetics > Facial Skincare > Cleansers & Exfoliants > Foaming & Gel Cleansers > Acne-Prone & Oily Skin (Salicylic Acid)", "depth": 5}, {"code": "1.1.1.1.2", "parent": "1.1.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Cleansers & Exfoliants", "l4": "Foaming & Gel Cleansers", "l5": "Sensitive & Reactive Skin (Soap-Free)", "path": "Pharmaceutical Cosmetics > Facial Skincare > Cleansers & Exfoliants > Foaming & Gel Cleansers > Sensitive & Reactive Skin (Soap-Free)", "depth": 5}, {"code": "1.1.1.1.3", "parent": "1.1.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Cleansers & Exfoliants", "l4": "Foaming & Gel Cleansers", "l5": "Combination Skin (Balancing)", "path": "Pharmaceutical Cosmetics > Facial Skincare > Cleansers & Exfoliants > Foaming & Gel Cleansers > Combination Skin (Balancing)", "depth": 5}, {"code": "1.1.1.2.1", "parent": "1.1.1.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Cleansers & Exfoliants", "l4": "Micellar & Makeup Removers", "l5": "Micellar Water for Sensitive Skin", "path": "Pharmaceutical Cosmetics > Facial Skincare > Cleansers & Exfoliants > Micellar & Makeup Removers > Micellar Water for Sensitive Skin", "depth": 5}, {"code": "1.1.1.2.2", "parent": "1.1.1.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Cleansers & Exfoliants", "l4": "Micellar & Makeup Removers", "l5": "Bi-Phase Waterproof Eye Remover", "path": "Pharmaceutical Cosmetics > Facial Skincare > Cleansers & Exfoliants > Micellar & Makeup Removers > Bi-Phase Waterproof Eye Remover", "depth": 5}, {"code": "1.1.1.2.3", "parent": "1.1.1.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Cleansers & Exfoliants", "l4": "Micellar & Makeup Removers", "l5": "Cleansing Balms & Oils", "path": "Pharmaceutical Cosmetics > Facial Skincare > Cleansers & Exfoliants > Micellar & Makeup Removers > Cleansing Balms & Oils", "depth": 5}, {"code": "1.1.1.3.1", "parent": "1.1.1.3", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Cleansers & Exfoliants", "l4": "Chemical Exfoliants", "l5": "AHA Resurfacing Toners (Glycolic & Lactic)", "path": "Pharmaceutical Cosmetics > Facial Skincare > Cleansers & Exfoliants > Chemical Exfoliants > AHA Resurfacing Toners (Glycolic & Lactic)", "depth": 5}, {"code": "1.1.1.3.2", "parent": "1.1.1.3", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Cleansers & Exfoliants", "l4": "Chemical Exfoliants", "l5": "BHA Pore-Clearing Liquids", "path": "Pharmaceutical Cosmetics > Facial Skincare > Cleansers & Exfoliants > Chemical Exfoliants > BHA Pore-Clearing Liquids", "depth": 5}, {"code": "1.1.1.3.3", "parent": "1.1.1.3", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Cleansers & Exfoliants", "l4": "Chemical Exfoliants", "l5": "PHA Gentle Exfoliants", "path": "Pharmaceutical Cosmetics > Facial Skincare > Cleansers & Exfoliants > Chemical Exfoliants > PHA Gentle Exfoliants", "depth": 5}, {"code": "1.1.2.1.1", "parent": "1.1.2.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Anti-Aging & Firming", "l5": "Retinol & Retinoid Serums", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Anti-Aging & Firming > Retinol & Retinoid Serums", "depth": 5}, {"code": "1.1.2.1.2", "parent": "1.1.2.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Anti-Aging & Firming", "l5": "Peptide & Collagen Boosters", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Anti-Aging & Firming > Peptide & Collagen Boosters", "depth": 5}, {"code": "1.1.2.1.3", "parent": "1.1.2.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Anti-Aging & Firming", "l5": "Bakuchiol Gentle Alternatives", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Anti-Aging & Firming > Bakuchiol Gentle Alternatives", "depth": 5}, {"code": "1.1.2.2.1", "parent": "1.1.2.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Brightening & Hyperpigmentation", "l5": "Vitamin C Antioxidant Serums", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Brightening & Hyperpigmentation > Vitamin C Antioxidant Serums", "depth": 5}, {"code": "1.1.2.2.2", "parent": "1.1.2.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Brightening & Hyperpigmentation", "l5": "Niacinamide & Tranexamic Acid Serums", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Brightening & Hyperpigmentation > Niacinamide & Tranexamic Acid Serums", "depth": 5}, {"code": "1.1.2.2.3", "parent": "1.1.2.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Brightening & Hyperpigmentation", "l5": "Azelaic Acid & Dark Spot Correctors", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Brightening & Hyperpigmentation > Azelaic Acid & Dark Spot Correctors", "depth": 5}, {"code": "1.1.2.3.1", "parent": "1.1.2.3", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Hydration & Barrier Repair", "l5": "Hyaluronic Acid Multi-Weight Serums", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Hydration & Barrier Repair > Hyaluronic Acid Multi-Weight Serums", "depth": 5}, {"code": "1.1.2.3.2", "parent": "1.1.2.3", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Hydration & Barrier Repair", "l5": "Ceramide & Panthenol Barrier Drops", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Hydration & Barrier Repair > Ceramide & Panthenol Barrier Drops", "depth": 5}, {"code": "1.1.2.3.3", "parent": "1.1.2.3", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Hydration & Barrier Repair", "l5": "Centella Asiatica Soothing Serums", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Hydration & Barrier Repair > Centella Asiatica Soothing Serums", "depth": 5}, {"code": "1.1.2.4.1", "parent": "1.1.2.4", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Acne & Blemish Control", "l5": "Benzoyl Peroxide Spot Treatments", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Acne & Blemish Control > Benzoyl Peroxide Spot Treatments", "depth": 5}, {"code": "1.1.2.4.2", "parent": "1.1.2.4", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Acne & Blemish Control", "l5": "Salicylic Acid Blemish Gels", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Acne & Blemish Control > Salicylic Acid Blemish Gels", "depth": 5}, {"code": "1.1.2.4.3", "parent": "1.1.2.4", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Serums & Targeted Treatments", "l4": "Acne & Blemish Control", "l5": "Hydrocolloid Pimple Patches", "path": "Pharmaceutical Cosmetics > Facial Skincare > Serums & Targeted Treatments > Acne & Blemish Control > Hydrocolloid Pimple Patches", "depth": 5}, {"code": "1.1.3.1.1", "parent": "1.1.3.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Moisturizers & Eye Care", "l4": "Daily Face Creams", "l5": "Oil-Free Mattifying Gel-Creams", "path": "Pharmaceutical Cosmetics > Facial Skincare > Moisturizers & Eye Care > Daily Face Creams > Oil-Free Mattifying Gel-Creams", "depth": 5}, {"code": "1.1.3.1.2", "parent": "1.1.3.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Moisturizers & Eye Care", "l4": "Daily Face Creams", "l5": "Rich Emollient Creams for Dry Skin", "path": "Pharmaceutical Cosmetics > Facial Skincare > Moisturizers & Eye Care > Daily Face Creams > Rich Emollient Creams for Dry Skin", "depth": 5}, {"code": "1.1.3.1.3", "parent": "1.1.3.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Moisturizers & Eye Care", "l4": "Daily Face Creams", "l5": "Redness-Relief & Rosacea Creams", "path": "Pharmaceutical Cosmetics > Facial Skincare > Moisturizers & Eye Care > Daily Face Creams > Redness-Relief & Rosacea Creams", "depth": 5}, {"code": "1.1.3.2.1", "parent": "1.1.3.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Moisturizers & Eye Care", "l4": "Eye Contour Care", "l5": "Anti-Wrinkle & Firming Eye Creams", "path": "Pharmaceutical Cosmetics > Facial Skincare > Moisturizers & Eye Care > Eye Contour Care > Anti-Wrinkle & Firming Eye Creams", "depth": 5}, {"code": "1.1.3.2.2", "parent": "1.1.3.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Moisturizers & Eye Care", "l4": "Eye Contour Care", "l5": "Dark Circle & Caffeine Eye Serums", "path": "Pharmaceutical Cosmetics > Facial Skincare > Moisturizers & Eye Care > Eye Contour Care > Dark Circle & Caffeine Eye Serums", "depth": 5}, {"code": "1.1.3.2.3", "parent": "1.1.3.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Moisturizers & Eye Care", "l4": "Eye Contour Care", "l5": "Soothing Eye Gels for Sensitive Eyes", "path": "Pharmaceutical Cosmetics > Facial Skincare > Moisturizers & Eye Care > Eye Contour Care > Soothing Eye Gels for Sensitive Eyes", "depth": 5}, {"code": "1.1.4.1.1", "parent": "1.1.4.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Sun Protection (SPF)", "l4": "Facial Sunscreens", "l5": "Invisible Fluid SPF 50+ (Oily Skin)", "path": "Pharmaceutical Cosmetics > Facial Skincare > Sun Protection (SPF) > Facial Sunscreens > Invisible Fluid SPF 50+ (Oily Skin)", "depth": 5}, {"code": "1.1.4.1.2", "parent": "1.1.4.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Sun Protection (SPF)", "l4": "Facial Sunscreens", "l5": "Tinted Mineral SPF 50+ (Sensitive Skin)", "path": "Pharmaceutical Cosmetics > Facial Skincare > Sun Protection (SPF) > Facial Sunscreens > Tinted Mineral SPF 50+ (Sensitive Skin)", "depth": 5}, {"code": "1.1.4.1.3", "parent": "1.1.4.1", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Sun Protection (SPF)", "l4": "Facial Sunscreens", "l5": "Anti-Dark Spot & Photoaging SPF 50+", "path": "Pharmaceutical Cosmetics > Facial Skincare > Sun Protection (SPF) > Facial Sunscreens > Anti-Dark Spot & Photoaging SPF 50+", "depth": 5}, {"code": "1.1.4.2.1", "parent": "1.1.4.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Sun Protection (SPF)", "l4": "Body & Kids Sun Care", "l5": "Water-Resistant Body Sprays SPF 50+", "path": "Pharmaceutical Cosmetics > Facial Skincare > Sun Protection (SPF) > Body & Kids Sun Care > Water-Resistant Body Sprays SPF 50+", "depth": 5}, {"code": "1.1.4.2.2", "parent": "1.1.4.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Sun Protection (SPF)", "l4": "Body & Kids Sun Care", "l5": "Pediatric Mineral Lotions SPF 50+", "path": "Pharmaceutical Cosmetics > Facial Skincare > Sun Protection (SPF) > Body & Kids Sun Care > Pediatric Mineral Lotions SPF 50+", "depth": 5}, {"code": "1.1.4.2.3", "parent": "1.1.4.2", "l1": "Pharmaceutical Cosmetics", "l2": "Facial Skincare", "l3": "Sun Protection (SPF)", "l4": "Body & Kids Sun Care", "l5": "After-Sun Soothing & Repair Gels", "path": "Pharmaceutical Cosmetics > Facial Skincare > Sun Protection (SPF) > Body & Kids Sun Care > After-Sun Soothing & Repair Gels", "depth": 5}, {"code": "1.2.1.1.1", "parent": "1.2.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Body Dermocosmetics", "l3": "Dry & Atopic Skin Care", "l4": "Lipid-Replenishing Wash & Balms", "l5": "Cleansing Oils for Atopic-Prone Skin", "path": "Pharmaceutical Cosmetics > Body Dermocosmetics > Dry & Atopic Skin Care > Lipid-Replenishing Wash & Balms > Cleansing Oils for Atopic-Prone Skin", "depth": 5}, {"code": "1.2.1.1.2", "parent": "1.2.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Body Dermocosmetics", "l3": "Dry & Atopic Skin Care", "l4": "Lipid-Replenishing Wash & Balms", "l5": "Anti-Itch Lipid-Replenishing Balms", "path": "Pharmaceutical Cosmetics > Body Dermocosmetics > Dry & Atopic Skin Care > Lipid-Replenishing Wash & Balms > Anti-Itch Lipid-Replenishing Balms", "depth": 5}, {"code": "1.2.1.1.3", "parent": "1.2.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Body Dermocosmetics", "l3": "Dry & Atopic Skin Care", "l4": "Lipid-Replenishing Wash & Balms", "l5": "Urea 10% Smoothing Body Lotions", "path": "Pharmaceutical Cosmetics > Body Dermocosmetics > Dry & Atopic Skin Care > Lipid-Replenishing Wash & Balms > Urea 10% Smoothing Body Lotions", "depth": 5}, {"code": "1.2.2.1.1", "parent": "1.2.2.1", "l1": "Pharmaceutical Cosmetics", "l2": "Body Dermocosmetics", "l3": "Targeted Body Treatments", "l4": "Keratosis & Roughness Care", "l5": "Salicylic & Lactic Acid Smoothing Creams", "path": "Pharmaceutical Cosmetics > Body Dermocosmetics > Targeted Body Treatments > Keratosis & Roughness Care > Salicylic & Lactic Acid Smoothing Creams", "depth": 5}, {"code": "1.2.2.1.2", "parent": "1.2.2.1", "l1": "Pharmaceutical Cosmetics", "l2": "Body Dermocosmetics", "l3": "Targeted Body Treatments", "l4": "Keratosis & Roughness Care", "l5": "Heel & Foot Cracked Skin Balms (Urea 25%+)", "path": "Pharmaceutical Cosmetics > Body Dermocosmetics > Targeted Body Treatments > Keratosis & Roughness Care > Heel & Foot Cracked Skin Balms (Urea 25%+)", "depth": 5}, {"code": "1.2.2.2.1", "parent": "1.2.2.2", "l1": "Pharmaceutical Cosmetics", "l2": "Body Dermocosmetics", "l3": "Targeted Body Treatments", "l4": "Scar, Stretch Mark & Firming", "l5": "Silicone Scar Gels & Sheets", "path": "Pharmaceutical Cosmetics > Body Dermocosmetics > Targeted Body Treatments > Scar, Stretch Mark & Firming > Silicone Scar Gels & Sheets", "depth": 5}, {"code": "1.2.2.2.2", "parent": "1.2.2.2", "l1": "Pharmaceutical Cosmetics", "l2": "Body Dermocosmetics", "l3": "Targeted Body Treatments", "l4": "Scar, Stretch Mark & Firming", "l5": "Maternity Stretch Mark Oils & Creams", "path": "Pharmaceutical Cosmetics > Body Dermocosmetics > Targeted Body Treatments > Scar, Stretch Mark & Firming > Maternity Stretch Mark Oils & Creams", "depth": 5}, {"code": "1.2.2.2.3", "parent": "1.2.2.2", "l1": "Pharmaceutical Cosmetics", "l2": "Body Dermocosmetics", "l3": "Targeted Body Treatments", "l4": "Scar, Stretch Mark & Firming", "l5": "Firming & Anti-Cellulite Body Gels", "path": "Pharmaceutical Cosmetics > Body Dermocosmetics > Targeted Body Treatments > Scar, Stretch Mark & Firming > Firming & Anti-Cellulite Body Gels", "depth": 5}, {"code": "1.3.1.1.1", "parent": "1.3.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Hair & Scalp Dermocosmetics", "l3": "Scalp Treatment Shampoos", "l4": "Anti-Dandruff & Seborrheic Care", "l5": "Dry Dandruff Soothing Shampoos", "path": "Pharmaceutical Cosmetics > Hair & Scalp Dermocosmetics > Scalp Treatment Shampoos > Anti-Dandruff & Seborrheic Care > Dry Dandruff Soothing Shampoos", "depth": 5}, {"code": "1.3.1.1.2", "parent": "1.3.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Hair & Scalp Dermocosmetics", "l3": "Scalp Treatment Shampoos", "l4": "Anti-Dandruff & Seborrheic Care", "l5": "Oily Dandruff & Ketoconazole Shampoos", "path": "Pharmaceutical Cosmetics > Hair & Scalp Dermocosmetics > Scalp Treatment Shampoos > Anti-Dandruff & Seborrheic Care > Oily Dandruff & Ketoconazole Shampoos", "depth": 5}, {"code": "1.3.1.2.1", "parent": "1.3.1.2", "l1": "Pharmaceutical Cosmetics", "l2": "Hair & Scalp Dermocosmetics", "l3": "Scalp Treatment Shampoos", "l4": "Anti-Hair Loss & Density", "l5": "Caffeine & Aminexil Strengthening Shampoos", "path": "Pharmaceutical Cosmetics > Hair & Scalp Dermocosmetics > Scalp Treatment Shampoos > Anti-Hair Loss & Density > Caffeine & Aminexil Strengthening Shampoos", "depth": 5}, {"code": "1.3.1.2.2", "parent": "1.3.1.2", "l1": "Pharmaceutical Cosmetics", "l2": "Hair & Scalp Dermocosmetics", "l3": "Scalp Treatment Shampoos", "l4": "Anti-Hair Loss & Density", "l5": "Hair Growth Stimulating Scalp Ampoules", "path": "Pharmaceutical Cosmetics > Hair & Scalp Dermocosmetics > Scalp Treatment Shampoos > Anti-Hair Loss & Density > Hair Growth Stimulating Scalp Ampoules", "depth": 5}, {"code": "1.3.1.2.3", "parent": "1.3.1.2", "l1": "Pharmaceutical Cosmetics", "l2": "Hair & Scalp Dermocosmetics", "l3": "Scalp Treatment Shampoos", "l4": "Anti-Hair Loss & Density", "l5": "Thinning Hair Thickening Tonics", "path": "Pharmaceutical Cosmetics > Hair & Scalp Dermocosmetics > Scalp Treatment Shampoos > Anti-Hair Loss & Density > Thinning Hair Thickening Tonics", "depth": 5}, {"code": "1.4.1.1.1", "parent": "1.4.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Intimate & Lip Care", "l3": "Specialized Barrier Care", "l4": "Medicated Lip & Intimate Care", "l5": "Cracked Lip Repair Balms (Cica & Panthenol)", "path": "Pharmaceutical Cosmetics > Intimate & Lip Care > Specialized Barrier Care > Medicated Lip & Intimate Care > Cracked Lip Repair Balms (Cica & Panthenol)", "depth": 5}, {"code": "1.4.1.1.2", "parent": "1.4.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Intimate & Lip Care", "l3": "Specialized Barrier Care", "l4": "Medicated Lip & Intimate Care", "l5": "Daily pH-Balanced Intimate Washes", "path": "Pharmaceutical Cosmetics > Intimate & Lip Care > Specialized Barrier Care > Medicated Lip & Intimate Care > Daily pH-Balanced Intimate Washes", "depth": 5}, {"code": "1.4.1.1.3", "parent": "1.4.1.1", "l1": "Pharmaceutical Cosmetics", "l2": "Intimate & Lip Care", "l3": "Specialized Barrier Care", "l4": "Medicated Lip & Intimate Care", "l5": "Soothing Intimate Gels (Sensitive & Dry)", "path": "Pharmaceutical Cosmetics > Intimate & Lip Care > Specialized Barrier Care > Medicated Lip & Intimate Care > Soothing Intimate Gels (Sensitive & Dry)", "depth": 5}, {"code": "2.1.1.1.1", "parent": "2.1.1.1", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Parfum (EDP)", "l4": "Floral Family", "l5": "White Floral (Jasmine & Tuberose)", "path": "Perfumes > Women's Fragrances > Eau de Parfum (EDP) > Floral Family > White Floral (Jasmine & Tuberose)", "depth": 5}, {"code": "2.1.1.1.2", "parent": "2.1.1.1", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Parfum (EDP)", "l4": "Floral Family", "l5": "Rose & Peony Florals", "path": "Perfumes > Women's Fragrances > Eau de Parfum (EDP) > Floral Family > Rose & Peony Florals", "depth": 5}, {"code": "2.1.1.1.3", "parent": "2.1.1.1", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Parfum (EDP)", "l4": "Floral Family", "l5": "Floral Fruity", "path": "Perfumes > Women's Fragrances > Eau de Parfum (EDP) > Floral Family > Floral Fruity", "depth": 5}, {"code": "2.1.1.2.1", "parent": "2.1.1.2", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Parfum (EDP)", "l4": "Oriental & Gourmand", "l5": "Vanilla & Amber Gourmand", "path": "Perfumes > Women's Fragrances > Eau de Parfum (EDP) > Oriental & Gourmand > Vanilla & Amber Gourmand", "depth": 5}, {"code": "2.1.1.2.2", "parent": "2.1.1.2", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Parfum (EDP)", "l4": "Oriental & Gourmand", "l5": "Spicy Oriental", "path": "Perfumes > Women's Fragrances > Eau de Parfum (EDP) > Oriental & Gourmand > Spicy Oriental", "depth": 5}, {"code": "2.1.1.2.3", "parent": "2.1.1.2", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Parfum (EDP)", "l4": "Oriental & Gourmand", "l5": "Floral Oriental", "path": "Perfumes > Women's Fragrances > Eau de Parfum (EDP) > Oriental & Gourmand > Floral Oriental", "depth": 5}, {"code": "2.1.1.3.1", "parent": "2.1.1.3", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Parfum (EDP)", "l4": "Fresh & Woody", "l5": "Citrus & Neroli Fresh", "path": "Perfumes > Women's Fragrances > Eau de Parfum (EDP) > Fresh & Woody > Citrus & Neroli Fresh", "depth": 5}, {"code": "2.1.1.3.2", "parent": "2.1.1.3", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Parfum (EDP)", "l4": "Fresh & Woody", "l5": "Soft Woody & Musky", "path": "Perfumes > Women's Fragrances > Eau de Parfum (EDP) > Fresh & Woody > Soft Woody & Musky", "depth": 5}, {"code": "2.1.2.1.1", "parent": "2.1.2.1", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Toilette (EDT)", "l4": "Light Daytime Scents", "l5": "Aquatic & Marine Fresh", "path": "Perfumes > Women's Fragrances > Eau de Toilette (EDT) > Light Daytime Scents > Aquatic & Marine Fresh", "depth": 5}, {"code": "2.1.2.1.2", "parent": "2.1.2.1", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Toilette (EDT)", "l4": "Light Daytime Scents", "l5": "Green Tea & Herbal Fresh", "path": "Perfumes > Women's Fragrances > Eau de Toilette (EDT) > Light Daytime Scents > Green Tea & Herbal Fresh", "depth": 5}, {"code": "2.1.2.1.3", "parent": "2.1.2.1", "l1": "Perfumes", "l2": "Women's Fragrances", "l3": "Eau de Toilette (EDT)", "l4": "Light Daytime Scents", "l5": "Sparkling Citrus Floral", "path": "Perfumes > Women's Fragrances > Eau de Toilette (EDT) > Light Daytime Scents > Sparkling Citrus Floral", "depth": 5}, {"code": "2.2.1.1.1", "parent": "2.2.1.1", "l1": "Perfumes", "l2": "Men's Fragrances", "l3": "Eau de Parfum (EDP) & Parfum", "l4": "Woody & Aromatic", "l5": "Cedarwood & Vetiver Woody", "path": "Perfumes > Men's Fragrances > Eau de Parfum (EDP) & Parfum > Woody & Aromatic > Cedarwood & Vetiver Woody", "depth": 5}, {"code": "2.2.1.1.2", "parent": "2.2.1.1", "l1": "Perfumes", "l2": "Men's Fragrances", "l3": "Eau de Parfum (EDP) & Parfum", "l4": "Woody & Aromatic", "l5": "Aromatic Fougere (Lavender & Sage)", "path": "Perfumes > Men's Fragrances > Eau de Parfum (EDP) & Parfum > Woody & Aromatic > Aromatic Fougere (Lavender & Sage)", "depth": 5}, {"code": "2.2.1.1.3", "parent": "2.2.1.1", "l1": "Perfumes", "l2": "Men's Fragrances", "l3": "Eau de Parfum (EDP) & Parfum", "l4": "Woody & Aromatic", "l5": "Woody Spicy (Pepper & Cardamom)", "path": "Perfumes > Men's Fragrances > Eau de Parfum (EDP) & Parfum > Woody & Aromatic > Woody Spicy (Pepper & Cardamom)", "depth": 5}, {"code": "2.2.1.2.1", "parent": "2.2.1.2", "l1": "Perfumes", "l2": "Men's Fragrances", "l3": "Eau de Parfum (EDP) & Parfum", "l4": "Amber & Leather", "l5": "Smoky Leather & Tobacco", "path": "Perfumes > Men's Fragrances > Eau de Parfum (EDP) & Parfum > Amber & Leather > Smoky Leather & Tobacco", "depth": 5}, {"code": "2.2.1.2.2", "parent": "2.2.1.2", "l1": "Perfumes", "l2": "Men's Fragrances", "l3": "Eau de Parfum (EDP) & Parfum", "l4": "Amber & Leather", "l5": "Warm Amber & Tonka Bean", "path": "Perfumes > Men's Fragrances > Eau de Parfum (EDP) & Parfum > Amber & Leather > Warm Amber & Tonka Bean", "depth": 5}, {"code": "2.2.2.1.1", "parent": "2.2.2.1", "l1": "Perfumes", "l2": "Men's Fragrances", "l3": "Eau de Toilette (EDT) & Cologne", "l4": "Sport & Fresh Scents", "l5": "Citrus Bergamot & Grapefruit", "path": "Perfumes > Men's Fragrances > Eau de Toilette (EDT) & Cologne > Sport & Fresh Scents > Citrus Bergamot & Grapefruit", "depth": 5}, {"code": "2.2.2.1.2", "parent": "2.2.2.1", "l1": "Perfumes", "l2": "Men's Fragrances", "l3": "Eau de Toilette (EDT) & Cologne", "l4": "Sport & Fresh Scents", "l5": "Marine & Ozonic Fresh", "path": "Perfumes > Men's Fragrances > Eau de Toilette (EDT) & Cologne > Sport & Fresh Scents > Marine & Ozonic Fresh", "depth": 5}, {"code": "2.2.2.1.3", "parent": "2.2.2.1", "l1": "Perfumes", "l2": "Men's Fragrances", "l3": "Eau de Toilette (EDT) & Cologne", "l4": "Sport & Fresh Scents", "l5": "Aromatic Mint & Ginger", "path": "Perfumes > Men's Fragrances > Eau de Toilette (EDT) & Cologne > Sport & Fresh Scents > Aromatic Mint & Ginger", "depth": 5}, {"code": "2.3.1.1.1", "parent": "2.3.1.1", "l1": "Perfumes", "l2": "Unisex & Niche Fragrances", "l3": "Extrait de Parfum & Artisan Blends", "l4": "Oud & Resinous", "l5": "Pure Oud & Woody Resins", "path": "Perfumes > Unisex & Niche Fragrances > Extrait de Parfum & Artisan Blends > Oud & Resinous > Pure Oud & Woody Resins", "depth": 5}, {"code": "2.3.1.1.2", "parent": "2.3.1.1", "l1": "Perfumes", "l2": "Unisex & Niche Fragrances", "l3": "Extrait de Parfum & Artisan Blends", "l4": "Oud & Resinous", "l5": "Oud & Rose Blends", "path": "Perfumes > Unisex & Niche Fragrances > Extrait de Parfum & Artisan Blends > Oud & Resinous > Oud & Rose Blends", "depth": 5}, {"code": "2.3.1.1.3", "parent": "2.3.1.1", "l1": "Perfumes", "l2": "Unisex & Niche Fragrances", "l3": "Extrait de Parfum & Artisan Blends", "l4": "Oud & Resinous", "l5": "Incense, Myrrh & Frankincense", "path": "Perfumes > Unisex & Niche Fragrances > Extrait de Parfum & Artisan Blends > Oud & Resinous > Incense, Myrrh & Frankincense", "depth": 5}, {"code": "2.3.1.2.1", "parent": "2.3.1.2", "l1": "Perfumes", "l2": "Unisex & Niche Fragrances", "l3": "Extrait de Parfum & Artisan Blends", "l4": "Skin Scents & Musk", "l5": "Clean White Musk & Iso E Super", "path": "Perfumes > Unisex & Niche Fragrances > Extrait de Parfum & Artisan Blends > Skin Scents & Musk > Clean White Musk & Iso E Super", "depth": 5}, {"code": "2.3.1.2.2", "parent": "2.3.1.2", "l1": "Perfumes", "l2": "Unisex & Niche Fragrances", "l3": "Extrait de Parfum & Artisan Blends", "l4": "Skin Scents & Musk", "l5": "Powdery Iris & Violet", "path": "Perfumes > Unisex & Niche Fragrances > Extrait de Parfum & Artisan Blends > Skin Scents & Musk > Powdery Iris & Violet", "depth": 5}, {"code": "2.3.2.1.1", "parent": "2.3.2.1", "l1": "Perfumes", "l2": "Unisex & Niche Fragrances", "l3": "Perfume Oils & Attars (Alcohol-Free)", "l4": "Concentrated Roll-On Oils", "l5": "Pure Musk & Amber Oils", "path": "Perfumes > Unisex & Niche Fragrances > Perfume Oils & Attars (Alcohol-Free) > Concentrated Roll-On Oils > Pure Musk & Amber Oils", "depth": 5}, {"code": "2.3.2.1.2", "parent": "2.3.2.1", "l1": "Perfumes", "l2": "Unisex & Niche Fragrances", "l3": "Perfume Oils & Attars (Alcohol-Free)", "l4": "Concentrated Roll-On Oils", "l5": "Sandalwood & Floral Attars", "path": "Perfumes > Unisex & Niche Fragrances > Perfume Oils & Attars (Alcohol-Free) > Concentrated Roll-On Oils > Sandalwood & Floral Attars", "depth": 5}, {"code": "2.4.1.1.1", "parent": "2.4.1.1", "l1": "Perfumes", "l2": "Body Mists, Hair Perfumes & Sets", "l3": "Light Body & Hair Scents", "l4": "Hair Perfumes", "l5": "Keratin-Enriched Floral Hair Mists", "path": "Perfumes > Body Mists, Hair Perfumes & Sets > Light Body & Hair Scents > Hair Perfumes > Keratin-Enriched Floral Hair Mists", "depth": 5}, {"code": "2.4.1.1.2", "parent": "2.4.1.1", "l1": "Perfumes", "l2": "Body Mists, Hair Perfumes & Sets", "l3": "Light Body & Hair Scents", "l4": "Hair Perfumes", "l5": "Alcohol-Free Oud & Musk Hair Mists", "path": "Perfumes > Body Mists, Hair Perfumes & Sets > Light Body & Hair Scents > Hair Perfumes > Alcohol-Free Oud & Musk Hair Mists", "depth": 5}, {"code": "2.4.1.2.1", "parent": "2.4.1.2", "l1": "Perfumes", "l2": "Body Mists, Hair Perfumes & Sets", "l3": "Light Body & Hair Scents", "l4": "Body Mists & Layering", "l5": "Hydrating Floral & Fruity Body Mists", "path": "Perfumes > Body Mists, Hair Perfumes & Sets > Light Body & Hair Scents > Body Mists & Layering > Hydrating Floral & Fruity Body Mists", "depth": 5}, {"code": "2.4.1.2.2", "parent": "2.4.1.2", "l1": "Perfumes", "l2": "Body Mists, Hair Perfumes & Sets", "l3": "Light Body & Hair Scents", "l4": "Body Mists & Layering", "l5": "Warm Vanilla & Amber Body Sprays", "path": "Perfumes > Body Mists, Hair Perfumes & Sets > Light Body & Hair Scents > Body Mists & Layering > Warm Vanilla & Amber Body Sprays", "depth": 5}, {"code": "2.4.2.1.1", "parent": "2.4.2.1", "l1": "Perfumes", "l2": "Body Mists, Hair Perfumes & Sets", "l3": "Gift Sets & Travel Formats", "l4": "Curated Fragrance Sets", "l5": "Discovery & Sample Vials Sets", "path": "Perfumes > Body Mists, Hair Perfumes & Sets > Gift Sets & Travel Formats > Curated Fragrance Sets > Discovery & Sample Vials Sets", "depth": 5}, {"code": "2.4.2.1.2", "parent": "2.4.2.1", "l1": "Perfumes", "l2": "Body Mists, Hair Perfumes & Sets", "l3": "Gift Sets & Travel Formats", "l4": "Curated Fragrance Sets", "l5": "Full-Size EDP + Travel Spray Gift Boxes", "path": "Perfumes > Body Mists, Hair Perfumes & Sets > Gift Sets & Travel Formats > Curated Fragrance Sets > Full-Size EDP + Travel Spray Gift Boxes", "depth": 5}, {"code": "2.4.2.1.3", "parent": "2.4.2.1", "l1": "Perfumes", "l2": "Body Mists, Hair Perfumes & Sets", "l3": "Gift Sets & Travel Formats", "l4": "Curated Fragrance Sets", "l5": "Refillable Pocket Atomizers (10ml-15ml)", "path": "Perfumes > Body Mists, Hair Perfumes & Sets > Gift Sets & Travel Formats > Curated Fragrance Sets > Refillable Pocket Atomizers (10ml-15ml)", "depth": 5}, {"code": "3.1.1.1.1", "parent": "3.1.1.1", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Adults Multivitamins", "l4": "Women's Daily Formulas", "l5": "Women's Complete Tablets & Capsules", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Adults Multivitamins > Women's Daily Formulas > Women's Complete Tablets & Capsules", "depth": 5}, {"code": "3.1.1.1.2", "parent": "3.1.1.1", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Adults Multivitamins", "l4": "Women's Daily Formulas", "l5": "Women's Daily Gummies", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Adults Multivitamins > Women's Daily Formulas > Women's Daily Gummies", "depth": 5}, {"code": "3.1.1.1.3", "parent": "3.1.1.1", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Adults Multivitamins", "l4": "Women's Daily Formulas", "l5": "Women's 50+ Mature Support", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Adults Multivitamins > Women's Daily Formulas > Women's 50+ Mature Support", "depth": 5}, {"code": "3.1.1.2.1", "parent": "3.1.1.2", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Adults Multivitamins", "l4": "Men's Daily Formulas", "l5": "Men's Complete Tablets & Capsules", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Adults Multivitamins > Men's Daily Formulas > Men's Complete Tablets & Capsules", "depth": 5}, {"code": "3.1.1.2.2", "parent": "3.1.1.2", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Adults Multivitamins", "l4": "Men's Daily Formulas", "l5": "Men's Active & Performance Formula", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Adults Multivitamins > Men's Daily Formulas > Men's Active & Performance Formula", "depth": 5}, {"code": "3.1.1.2.3", "parent": "3.1.1.2", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Adults Multivitamins", "l4": "Men's Daily Formulas", "l5": "Men's 50+ Prostate & Heart Support", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Adults Multivitamins > Men's Daily Formulas > Men's 50+ Prostate & Heart Support", "depth": 5}, {"code": "3.1.2.1.1", "parent": "3.1.2.1", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Maternal & Pediatric Multivitamins", "l4": "Prenatal & Postnatal", "l5": "Prenatal with Folate & Iron", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Maternal & Pediatric Multivitamins > Prenatal & Postnatal > Prenatal with Folate & Iron", "depth": 5}, {"code": "3.1.2.1.2", "parent": "3.1.2.1", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Maternal & Pediatric Multivitamins", "l4": "Prenatal & Postnatal", "l5": "Prenatal with DHA & Omega-3", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Maternal & Pediatric Multivitamins > Prenatal & Postnatal > Prenatal with DHA & Omega-3", "depth": 5}, {"code": "3.1.2.1.3", "parent": "3.1.2.1", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Maternal & Pediatric Multivitamins", "l4": "Prenatal & Postnatal", "l5": "Postnatal & Lactation Support", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Maternal & Pediatric Multivitamins > Prenatal & Postnatal > Postnatal & Lactation Support", "depth": 5}, {"code": "3.1.2.2.1", "parent": "3.1.2.2", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Maternal & Pediatric Multivitamins", "l4": "Kids & Teens", "l5": "Infant Liquid Multivitamin Drops", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Maternal & Pediatric Multivitamins > Kids & Teens > Infant Liquid Multivitamin Drops", "depth": 5}, {"code": "3.1.2.2.2", "parent": "3.1.2.2", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Maternal & Pediatric Multivitamins", "l4": "Kids & Teens", "l5": "Kids Sugar-Free Chewable Gummies", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Maternal & Pediatric Multivitamins > Kids & Teens > Kids Sugar-Free Chewable Gummies", "depth": 5}, {"code": "3.1.2.2.3", "parent": "3.1.2.2", "l1": "Multi Vitamins", "l2": "Daily Multivitamins (By Demographic)", "l3": "Maternal & Pediatric Multivitamins", "l4": "Kids & Teens", "l5": "Teens Growth & Focus Formulas", "path": "Multi Vitamins > Daily Multivitamins (By Demographic) > Maternal & Pediatric Multivitamins > Kids & Teens > Teens Growth & Focus Formulas", "depth": 5}, {"code": "3.2.1.1.1", "parent": "3.2.1.1", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Immunity & Energy Support", "l4": "Immune Defense Blends", "l5": "Vitamin C + Zinc + Elderberry Effervescent", "path": "Multi Vitamins > Targeted Wellness Complexes > Immunity & Energy Support > Immune Defense Blends > Vitamin C + Zinc + Elderberry Effervescent", "depth": 5}, {"code": "3.2.1.1.2", "parent": "3.2.1.1", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Immunity & Energy Support", "l4": "Immune Defense Blends", "l5": "Daily Immunity Capsules (Vit D3 + C + Zinc)", "path": "Multi Vitamins > Targeted Wellness Complexes > Immunity & Energy Support > Immune Defense Blends > Daily Immunity Capsules (Vit D3 + C + Zinc)", "depth": 5}, {"code": "3.2.1.1.3", "parent": "3.2.1.1", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Immunity & Energy Support", "l4": "Immune Defense Blends", "l5": "Kids Immune Support Syrups", "path": "Multi Vitamins > Targeted Wellness Complexes > Immunity & Energy Support > Immune Defense Blends > Kids Immune Support Syrups", "depth": 5}, {"code": "3.2.1.2.1", "parent": "3.2.1.2", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Immunity & Energy Support", "l4": "Energy, Stress & Sleep", "l5": "B-Complex + CoQ10 Energy Tablets", "path": "Multi Vitamins > Targeted Wellness Complexes > Immunity & Energy Support > Energy, Stress & Sleep > B-Complex + CoQ10 Energy Tablets", "depth": 5}, {"code": "3.2.1.2.2", "parent": "3.2.1.2", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Immunity & Energy Support", "l4": "Energy, Stress & Sleep", "l5": "Adaptogen & Stress Relief (Ashwagandha + B6)", "path": "Multi Vitamins > Targeted Wellness Complexes > Immunity & Energy Support > Energy, Stress & Sleep > Adaptogen & Stress Relief (Ashwagandha + B6)", "depth": 5}, {"code": "3.2.1.2.3", "parent": "3.2.1.2", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Immunity & Energy Support", "l4": "Energy, Stress & Sleep", "l5": "Sleep Support (Melatonin + Magnesium + L-Theanine)", "path": "Multi Vitamins > Targeted Wellness Complexes > Immunity & Energy Support > Energy, Stress & Sleep > Sleep Support (Melatonin + Magnesium + L-Theanine)", "depth": 5}, {"code": "3.2.2.1.1", "parent": "3.2.2.1", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Beauty, Bone & Joint Complexes", "l4": "Hair, Skin & Nails", "l5": "Biotin + Zinc + Keratin Capsules", "path": "Multi Vitamins > Targeted Wellness Complexes > Beauty, Bone & Joint Complexes > Hair, Skin & Nails > Biotin + Zinc + Keratin Capsules", "depth": 5}, {"code": "3.2.2.1.2", "parent": "3.2.2.1", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Beauty, Bone & Joint Complexes", "l4": "Hair, Skin & Nails", "l5": "Marine Collagen + Vitamin C Powders", "path": "Multi Vitamins > Targeted Wellness Complexes > Beauty, Bone & Joint Complexes > Hair, Skin & Nails > Marine Collagen + Vitamin C Powders", "depth": 5}, {"code": "3.2.2.1.3", "parent": "3.2.2.1", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Beauty, Bone & Joint Complexes", "l4": "Hair, Skin & Nails", "l5": "Beauty Glow Gummies", "path": "Multi Vitamins > Targeted Wellness Complexes > Beauty, Bone & Joint Complexes > Hair, Skin & Nails > Beauty Glow Gummies", "depth": 5}, {"code": "3.2.2.2.1", "parent": "3.2.2.2", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Beauty, Bone & Joint Complexes", "l4": "Bone, Joint & Mobility", "l5": "Calcium + Vitamin D3 + K2 Tablets", "path": "Multi Vitamins > Targeted Wellness Complexes > Beauty, Bone & Joint Complexes > Bone, Joint & Mobility > Calcium + Vitamin D3 + K2 Tablets", "depth": 5}, {"code": "3.2.2.2.2", "parent": "3.2.2.2", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Beauty, Bone & Joint Complexes", "l4": "Bone, Joint & Mobility", "l5": "Glucosamine + Chondroitin + MSM", "path": "Multi Vitamins > Targeted Wellness Complexes > Beauty, Bone & Joint Complexes > Bone, Joint & Mobility > Glucosamine + Chondroitin + MSM", "depth": 5}, {"code": "3.2.2.2.3", "parent": "3.2.2.2", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Beauty, Bone & Joint Complexes", "l4": "Bone, Joint & Mobility", "l5": "Type II Collagen & Turmeric Joint Complex", "path": "Multi Vitamins > Targeted Wellness Complexes > Beauty, Bone & Joint Complexes > Bone, Joint & Mobility > Type II Collagen & Turmeric Joint Complex", "depth": 5}, {"code": "3.2.3.1.1", "parent": "3.2.3.1", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Heart, Brain & Gut Health", "l4": "Cardiovascular & Cognitive", "l5": "Triple-Strength Omega-3 Fish Oil Softgels", "path": "Multi Vitamins > Targeted Wellness Complexes > Heart, Brain & Gut Health > Cardiovascular & Cognitive > Triple-Strength Omega-3 Fish Oil Softgels", "depth": 5}, {"code": "3.2.3.1.2", "parent": "3.2.3.1", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Heart, Brain & Gut Health", "l4": "Cardiovascular & Cognitive", "l5": "Plant-Based Algae Omega-3 (Vegan)", "path": "Multi Vitamins > Targeted Wellness Complexes > Heart, Brain & Gut Health > Cardiovascular & Cognitive > Plant-Based Algae Omega-3 (Vegan)", "depth": 5}, {"code": "3.2.3.1.3", "parent": "3.2.3.1", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Heart, Brain & Gut Health", "l4": "Cardiovascular & Cognitive", "l5": "Memory & Focus (Ginkgo + Phosphatidylserine)", "path": "Multi Vitamins > Targeted Wellness Complexes > Heart, Brain & Gut Health > Cardiovascular & Cognitive > Memory & Focus (Ginkgo + Phosphatidylserine)", "depth": 5}, {"code": "3.2.3.2.1", "parent": "3.2.3.2", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Heart, Brain & Gut Health", "l4": "Digestive & Probiotics", "l5": "Daily Multi-Strain Probiotic Capsules", "path": "Multi Vitamins > Targeted Wellness Complexes > Heart, Brain & Gut Health > Digestive & Probiotics > Daily Multi-Strain Probiotic Capsules", "depth": 5}, {"code": "3.2.3.2.2", "parent": "3.2.3.2", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Heart, Brain & Gut Health", "l4": "Digestive & Probiotics", "l5": "Synbiotic (Probiotic + Prebiotic Fiber)", "path": "Multi Vitamins > Targeted Wellness Complexes > Heart, Brain & Gut Health > Digestive & Probiotics > Synbiotic (Probiotic + Prebiotic Fiber)", "depth": 5}, {"code": "3.2.3.2.3", "parent": "3.2.3.2", "l1": "Multi Vitamins", "l2": "Targeted Wellness Complexes", "l3": "Heart, Brain & Gut Health", "l4": "Digestive & Probiotics", "l5": "Digestive Enzyme Blends", "path": "Multi Vitamins > Targeted Wellness Complexes > Heart, Brain & Gut Health > Digestive & Probiotics > Digestive Enzyme Blends", "depth": 5}, {"code": "3.3.1.1.1", "parent": "3.3.1.1", "l1": "Multi Vitamins", "l2": "Single Vitamins & Essential Minerals", "l3": "Individual Vitamins", "l4": "Vitamin D & B-Vitamins", "l5": "Vitamin D3 High-Potency Softgels (5000 IU)", "path": "Multi Vitamins > Single Vitamins & Essential Minerals > Individual Vitamins > Vitamin D & B-Vitamins > Vitamin D3 High-Potency Softgels (5000 IU)", "depth": 5}, {"code": "3.3.1.1.2", "parent": "3.3.1.1", "l1": "Multi Vitamins", "l2": "Single Vitamins & Essential Minerals", "l3": "Individual Vitamins", "l4": "Vitamin D & B-Vitamins", "l5": "Vitamin D3 + K2 Liquid Drops", "path": "Multi Vitamins > Single Vitamins & Essential Minerals > Individual Vitamins > Vitamin D & B-Vitamins > Vitamin D3 + K2 Liquid Drops", "depth": 5}, {"code": "3.3.1.1.3", "parent": "3.3.1.1", "l1": "Multi Vitamins", "l2": "Single Vitamins & Essential Minerals", "l3": "Individual Vitamins", "l4": "Vitamin D & B-Vitamins", "l5": "Methylated Vitamin B12 Sublingual", "path": "Multi Vitamins > Single Vitamins & Essential Minerals > Individual Vitamins > Vitamin D & B-Vitamins > Methylated Vitamin B12 Sublingual", "depth": 5}, {"code": "3.3.1.2.1", "parent": "3.3.1.2", "l1": "Multi Vitamins", "l2": "Single Vitamins & Essential Minerals", "l3": "Individual Vitamins", "l4": "Vitamin C & Antioxidants", "l5": "Liposomal Vitamin C Sachets", "path": "Multi Vitamins > Single Vitamins & Essential Minerals > Individual Vitamins > Vitamin C & Antioxidants > Liposomal Vitamin C Sachets", "depth": 5}, {"code": "3.3.1.2.2", "parent": "3.3.1.2", "l1": "Multi Vitamins", "l2": "Single Vitamins & Essential Minerals", "l3": "Individual Vitamins", "l4": "Vitamin C & Antioxidants", "l5": "Sustained-Release Vitamin C 1000mg", "path": "Multi Vitamins > Single Vitamins & Essential Minerals > Individual Vitamins > Vitamin C & Antioxidants > Sustained-Release Vitamin C 1000mg", "depth": 5}, {"code": "3.3.2.1.1", "parent": "3.3.2.1", "l1": "Multi Vitamins", "l2": "Single Vitamins & Essential Minerals", "l3": "Essential Minerals", "l4": "Magnesium, Iron & Zinc", "l5": "Magnesium Glycinate (Sleep & Relaxation)", "path": "Multi Vitamins > Single Vitamins & Essential Minerals > Essential Minerals > Magnesium, Iron & Zinc > Magnesium Glycinate (Sleep & Relaxation)", "depth": 5}, {"code": "3.3.2.1.2", "parent": "3.3.2.1", "l1": "Multi Vitamins", "l2": "Single Vitamins & Essential Minerals", "l3": "Essential Minerals", "l4": "Magnesium, Iron & Zinc", "l5": "Magnesium Citrate (Muscle & Digestion)", "path": "Multi Vitamins > Single Vitamins & Essential Minerals > Essential Minerals > Magnesium, Iron & Zinc > Magnesium Citrate (Muscle & Digestion)", "depth": 5}, {"code": "3.3.2.1.3", "parent": "3.3.2.1", "l1": "Multi Vitamins", "l2": "Single Vitamins & Essential Minerals", "l3": "Essential Minerals", "l4": "Magnesium, Iron & Zinc", "l5": "Gentle Chelated Iron + Vitamin C", "path": "Multi Vitamins > Single Vitamins & Essential Minerals > Essential Minerals > Magnesium, Iron & Zinc > Gentle Chelated Iron + Vitamin C", "depth": 5}, {"code": "3.3.2.1.4", "parent": "3.3.2.1", "l1": "Multi Vitamins", "l2": "Single Vitamins & Essential Minerals", "l3": "Essential Minerals", "l4": "Magnesium, Iron & Zinc", "l5": "Zinc Picolinate High-Absorption", "path": "Multi Vitamins > Single Vitamins & Essential Minerals > Essential Minerals > Magnesium, Iron & Zinc > Zinc Picolinate High-Absorption", "depth": 5}, {"code": "4.1.1.1.1", "parent": "4.1.1.1", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Protein & Energy Bars", "l4": "Protein Bars", "l5": "Whey & Milk Protein Bars (Low Sugar)", "path": "Healthy Food > Functional Snacks & Bars > Protein & Energy Bars > Protein Bars > Whey & Milk Protein Bars (Low Sugar)", "depth": 5}, {"code": "4.1.1.1.2", "parent": "4.1.1.1", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Protein & Energy Bars", "l4": "Protein Bars", "l5": "Plant-Based Vegan Protein Bars", "path": "Healthy Food > Functional Snacks & Bars > Protein & Energy Bars > Protein Bars > Plant-Based Vegan Protein Bars", "depth": 5}, {"code": "4.1.1.1.3", "parent": "4.1.1.1", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Protein & Energy Bars", "l4": "Protein Bars", "l5": "Keto High-Fat Protein Bars", "path": "Healthy Food > Functional Snacks & Bars > Protein & Energy Bars > Protein Bars > Keto High-Fat Protein Bars", "depth": 5}, {"code": "4.1.1.2.1", "parent": "4.1.1.2", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Protein & Energy Bars", "l4": "Whole-Food & Energy Bars", "l5": "Date, Nut & Seed Raw Bars", "path": "Healthy Food > Functional Snacks & Bars > Protein & Energy Bars > Whole-Food & Energy Bars > Date, Nut & Seed Raw Bars", "depth": 5}, {"code": "4.1.1.2.2", "parent": "4.1.1.2", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Protein & Energy Bars", "l4": "Whole-Food & Energy Bars", "l5": "Oat & Honey Flapjack Bars", "path": "Healthy Food > Functional Snacks & Bars > Protein & Energy Bars > Whole-Food & Energy Bars > Oat & Honey Flapjack Bars", "depth": 5}, {"code": "4.1.2.1.1", "parent": "4.1.2.1", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Savory & Sweet Healthy Snacks", "l4": "Better-for-You Savory", "l5": "Baked Lentil & Chickpea Chips", "path": "Healthy Food > Functional Snacks & Bars > Savory & Sweet Healthy Snacks > Better-for-You Savory > Baked Lentil & Chickpea Chips", "depth": 5}, {"code": "4.1.2.1.2", "parent": "4.1.2.1", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Savory & Sweet Healthy Snacks", "l4": "Better-for-You Savory", "l5": "Roasted Tamari & Sea Salt Nuts", "path": "Healthy Food > Functional Snacks & Bars > Savory & Sweet Healthy Snacks > Better-for-You Savory > Roasted Tamari & Sea Salt Nuts", "depth": 5}, {"code": "4.1.2.1.3", "parent": "4.1.2.1", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Savory & Sweet Healthy Snacks", "l4": "Better-for-You Savory", "l5": "Air-Popped Protein Popcorn", "path": "Healthy Food > Functional Snacks & Bars > Savory & Sweet Healthy Snacks > Better-for-You Savory > Air-Popped Protein Popcorn", "depth": 5}, {"code": "4.1.2.2.1", "parent": "4.1.2.2", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Savory & Sweet Healthy Snacks", "l4": "Guilt-Free Sweets", "l5": "Dark Chocolate 70%-85% (Stevia-Sweetened)", "path": "Healthy Food > Functional Snacks & Bars > Savory & Sweet Healthy Snacks > Guilt-Free Sweets > Dark Chocolate 70%-85% (Stevia-Sweetened)", "depth": 5}, {"code": "4.1.2.2.2", "parent": "4.1.2.2", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Savory & Sweet Healthy Snacks", "l4": "Guilt-Free Sweets", "l5": "Freeze-Dried Fruit Crisps", "path": "Healthy Food > Functional Snacks & Bars > Savory & Sweet Healthy Snacks > Guilt-Free Sweets > Freeze-Dried Fruit Crisps", "depth": 5}, {"code": "4.1.2.2.3", "parent": "4.1.2.2", "l1": "Healthy Food", "l2": "Functional Snacks & Bars", "l3": "Savory & Sweet Healthy Snacks", "l4": "Guilt-Free Sweets", "l5": "No-Added-Sugar Nut Butter Bites", "path": "Healthy Food > Functional Snacks & Bars > Savory & Sweet Healthy Snacks > Guilt-Free Sweets > No-Added-Sugar Nut Butter Bites", "depth": 5}, {"code": "4.2.1.1.1", "parent": "4.2.1.1", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Seeds, Grains & Flours", "l4": "Ancient Grains & Seeds", "l5": "Organic Chia & Flax Seeds", "path": "Healthy Food > Superfoods & Organic Pantry > Seeds, Grains & Flours > Ancient Grains & Seeds > Organic Chia & Flax Seeds", "depth": 5}, {"code": "4.2.1.1.2", "parent": "4.2.1.1", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Seeds, Grains & Flours", "l4": "Ancient Grains & Seeds", "l5": "Quinoa, Buckwheat & Millet", "path": "Healthy Food > Superfoods & Organic Pantry > Seeds, Grains & Flours > Ancient Grains & Seeds > Quinoa, Buckwheat & Millet", "depth": 5}, {"code": "4.2.1.1.3", "parent": "4.2.1.1", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Seeds, Grains & Flours", "l4": "Ancient Grains & Seeds", "l5": "Rolled & Steel-Cut Gluten-Free Oats", "path": "Healthy Food > Superfoods & Organic Pantry > Seeds, Grains & Flours > Ancient Grains & Seeds > Rolled & Steel-Cut Gluten-Free Oats", "depth": 5}, {"code": "4.2.1.2.1", "parent": "4.2.1.2", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Seeds, Grains & Flours", "l4": "Healthy Baking Flours", "l5": "Blanched Almond Flour (Keto)", "path": "Healthy Food > Superfoods & Organic Pantry > Seeds, Grains & Flours > Healthy Baking Flours > Blanched Almond Flour (Keto)", "depth": 5}, {"code": "4.2.1.2.2", "parent": "4.2.1.2", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Seeds, Grains & Flours", "l4": "Healthy Baking Flours", "l5": "Organic Coconut & Oat Flours", "path": "Healthy Food > Superfoods & Organic Pantry > Seeds, Grains & Flours > Healthy Baking Flours > Organic Coconut & Oat Flours", "depth": 5}, {"code": "4.2.2.1.1", "parent": "4.2.2.1", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Superfood Powders, Oils & Sweeteners", "l4": "Functional Powders", "l5": "Ceremonial Matcha & Spirulina", "path": "Healthy Food > Superfoods & Organic Pantry > Superfood Powders, Oils & Sweeteners > Functional Powders > Ceremonial Matcha & Spirulina", "depth": 5}, {"code": "4.2.2.1.2", "parent": "4.2.2.1", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Superfood Powders, Oils & Sweeteners", "l4": "Functional Powders", "l5": "Raw Organic Cacao & Maca Powder", "path": "Healthy Food > Superfoods & Organic Pantry > Superfood Powders, Oils & Sweeteners > Functional Powders > Raw Organic Cacao & Maca Powder", "depth": 5}, {"code": "4.2.2.1.3", "parent": "4.2.2.1", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Superfood Powders, Oils & Sweeteners", "l4": "Functional Powders", "l5": "Turmeric & Ginger Latte Mixes", "path": "Healthy Food > Superfoods & Organic Pantry > Superfood Powders, Oils & Sweeteners > Functional Powders > Turmeric & Ginger Latte Mixes", "depth": 5}, {"code": "4.2.2.2.1", "parent": "4.2.2.2", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Superfood Powders, Oils & Sweeteners", "l4": "Healthy Oils & Nut Butters", "l5": "Cold-Pressed Extra Virgin Coconut & Olive Oil", "path": "Healthy Food > Superfoods & Organic Pantry > Superfood Powders, Oils & Sweeteners > Healthy Oils & Nut Butters > Cold-Pressed Extra Virgin Coconut & Olive Oil", "depth": 5}, {"code": "4.2.2.2.2", "parent": "4.2.2.2", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Superfood Powders, Oils & Sweeteners", "l4": "Healthy Oils & Nut Butters", "l5": "MCT Oil (C8/C10) for Keto", "path": "Healthy Food > Superfoods & Organic Pantry > Superfood Powders, Oils & Sweeteners > Healthy Oils & Nut Butters > MCT Oil (C8/C10) for Keto", "depth": 5}, {"code": "4.2.2.2.3", "parent": "4.2.2.2", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Superfood Powders, Oils & Sweeteners", "l4": "Healthy Oils & Nut Butters", "l5": "100% Pure Peanut, Almond & Cashew Butters", "path": "Healthy Food > Superfoods & Organic Pantry > Superfood Powders, Oils & Sweeteners > Healthy Oils & Nut Butters > 100% Pure Peanut, Almond & Cashew Butters", "depth": 5}, {"code": "4.2.2.3.1", "parent": "4.2.2.3", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Superfood Powders, Oils & Sweeteners", "l4": "Natural & Zero-Calorie Sweeteners", "l5": "Monk Fruit & Erythritol Blends", "path": "Healthy Food > Superfoods & Organic Pantry > Superfood Powders, Oils & Sweeteners > Natural & Zero-Calorie Sweeteners > Monk Fruit & Erythritol Blends", "depth": 5}, {"code": "4.2.2.3.2", "parent": "4.2.2.3", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Superfood Powders, Oils & Sweeteners", "l4": "Natural & Zero-Calorie Sweeteners", "l5": "Organic Stevia Drops & Packets", "path": "Healthy Food > Superfoods & Organic Pantry > Superfood Powders, Oils & Sweeteners > Natural & Zero-Calorie Sweeteners > Organic Stevia Drops & Packets", "depth": 5}, {"code": "4.2.2.3.3", "parent": "4.2.2.3", "l1": "Healthy Food", "l2": "Superfoods & Organic Pantry", "l3": "Superfood Powders, Oils & Sweeteners", "l4": "Natural & Zero-Calorie Sweeteners", "l5": "Raw Manuka & Organic Blossom Honey", "path": "Healthy Food > Superfoods & Organic Pantry > Superfood Powders, Oils & Sweeteners > Natural & Zero-Calorie Sweeteners > Raw Manuka & Organic Blossom Honey", "depth": 5}, {"code": "4.3.1.1.1", "parent": "4.3.1.1", "l1": "Healthy Food", "l2": "Dietary-Specific & Meal Replacements", "l3": "Special Diet Staples", "l4": "Keto & Low-Carb Staples", "l5": "Low-Carb Seeded Breads & Wraps", "path": "Healthy Food > Dietary-Specific & Meal Replacements > Special Diet Staples > Keto & Low-Carb Staples > Low-Carb Seeded Breads & Wraps", "depth": 5}, {"code": "4.3.1.1.2", "parent": "4.3.1.1", "l1": "Healthy Food", "l2": "Dietary-Specific & Meal Replacements", "l3": "Special Diet Staples", "l4": "Keto & Low-Carb Staples", "l5": "Konjac & Shirataki Zero-Carb Noodles", "path": "Healthy Food > Dietary-Specific & Meal Replacements > Special Diet Staples > Keto & Low-Carb Staples > Konjac & Shirataki Zero-Carb Noodles", "depth": 5}, {"code": "4.3.1.2.1", "parent": "4.3.1.2", "l1": "Healthy Food", "l2": "Dietary-Specific & Meal Replacements", "l3": "Special Diet Staples", "l4": "Gluten-Free & High-Protein Staples", "l5": "Chickpea & Red Lentil High-Protein Pasta", "path": "Healthy Food > Dietary-Specific & Meal Replacements > Special Diet Staples > Gluten-Free & High-Protein Staples > Chickpea & Red Lentil High-Protein Pasta", "depth": 5}, {"code": "4.3.1.2.2", "parent": "4.3.1.2", "l1": "Healthy Food", "l2": "Dietary-Specific & Meal Replacements", "l3": "Special Diet Staples", "l4": "Gluten-Free & High-Protein Staples", "l5": "Gluten-Free Multigrain Crackers", "path": "Healthy Food > Dietary-Specific & Meal Replacements > Special Diet Staples > Gluten-Free & High-Protein Staples > Gluten-Free Multigrain Crackers", "depth": 5}, {"code": "4.4.1.1.1", "parent": "4.4.1.1", "l1": "Healthy Food", "l2": "Functional Beverages & Sports Nutrition", "l3": "Protein & Hydration Mixes", "l4": "Protein Powders & Shakes", "l5": "Grass-Fed Whey Protein Isolate", "path": "Healthy Food > Functional Beverages & Sports Nutrition > Protein & Hydration Mixes > Protein Powders & Shakes > Grass-Fed Whey Protein Isolate", "depth": 5}, {"code": "4.4.1.1.2", "parent": "4.4.1.1", "l1": "Healthy Food", "l2": "Functional Beverages & Sports Nutrition", "l3": "Protein & Hydration Mixes", "l4": "Protein Powders & Shakes", "l5": "Organic Pea & Rice Vegan Protein", "path": "Healthy Food > Functional Beverages & Sports Nutrition > Protein & Hydration Mixes > Protein Powders & Shakes > Organic Pea & Rice Vegan Protein", "depth": 5}, {"code": "4.4.1.1.3", "parent": "4.4.1.1", "l1": "Healthy Food", "l2": "Functional Beverages & Sports Nutrition", "l3": "Protein & Hydration Mixes", "l4": "Protein Powders & Shakes", "l5": "Ready-to-Drink Meal Replacement Shakes", "path": "Healthy Food > Functional Beverages & Sports Nutrition > Protein & Hydration Mixes > Protein Powders & Shakes > Ready-to-Drink Meal Replacement Shakes", "depth": 5}, {"code": "4.4.1.2.1", "parent": "4.4.1.2", "l1": "Healthy Food", "l2": "Functional Beverages & Sports Nutrition", "l3": "Protein & Hydration Mixes", "l4": "Functional Drinks & Teas", "l5": "Sugar-Free Electrolyte Hydration Powders", "path": "Healthy Food > Functional Beverages & Sports Nutrition > Protein & Hydration Mixes > Functional Drinks & Teas > Sugar-Free Electrolyte Hydration Powders", "depth": 5}, {"code": "4.4.1.2.2", "parent": "4.4.1.2", "l1": "Healthy Food", "l2": "Functional Beverages & Sports Nutrition", "l3": "Protein & Hydration Mixes", "l4": "Functional Drinks & Teas", "l5": "Herbal Detox, Digestion & Sleep Teas", "path": "Healthy Food > Functional Beverages & Sports Nutrition > Protein & Hydration Mixes > Functional Drinks & Teas > Herbal Detox, Digestion & Sleep Teas", "depth": 5}, {"code": "4.4.1.2.3", "parent": "4.4.1.2", "l1": "Healthy Food", "l2": "Functional Beverages & Sports Nutrition", "l3": "Protein & Hydration Mixes", "l4": "Functional Drinks & Teas", "l5": "Prebiotic & Kombucha Gut-Health Drinks", "path": "Healthy Food > Functional Beverages & Sports Nutrition > Protein & Hydration Mixes > Functional Drinks & Teas > Prebiotic & Kombucha Gut-Health Drinks", "depth": 5}];
+
+    const BASE_DEPT_COLORS = {
+      'Brand Catalog': '#0f172a',
+      'Pharmaceutical Cosmetics': '#0f766e',
+      'Perfumes': '#7e22ce',
+      'Multi Vitamins': '#b45309',
+      'Healthy Food': '#15803d'
+    };
+
+    const EXTRA_PALETTE = ['#1d4ed8', '#be123c', '#0e7490', '#4338ca', '#a16207', '#047857'];
+
+    const DEPT_BG_CLASSES = {
+      'Pharmaceutical Cosmetics': 'bg-teal-50 text-teal-800 border-teal-200',
+      'Perfumes': 'bg-purple-50 text-purple-800 border-purple-200',
+      'Multi Vitamins': 'bg-amber-50 text-amber-800 border-amber-200',
+      'Healthy Food': 'bg-emerald-50 text-emerald-800 border-emerald-200'
+    };
+
+    const LEVEL_LABELS = {
+      0: 'Root',
+      1: 'Level 1 · Department',
+      2: 'Level 2 · Category',
+      3: 'Level 3 · Sub-Category',
+      4: 'Level 4 · Product Type',
+      5: 'Level 5 · Specific Segment'
+    };
+
+    let deptColors = { ...BASE_DEPT_COLORS };
+    let currentRows = FALLBACK_ROWS;
+    let FULL_TREE = null;
+
+    const state = {
+      sheetId: DEFAULT_SHEET_ID,
+      sheetTab: DEFAULT_SHEET_TAB,
+      activeDept: 'ALL',
+      layoutMode: 'horizontal',
+      expandDepth: 2,
+      searchQuery: '',
+      selectedId: 'ROOT',
+      matchedIds: new Set()
+    };
+
+    // Load saved sheet config if available
+    try {
+      const savedId = localStorage.getItem('desert_bloom_sheet_id');
+      const savedTab = localStorage.getItem('desert_bloom_sheet_tab');
+      if (savedId) state.sheetId = savedId;
+      if (savedTab) state.sheetTab = savedTab;
+    } catch (e) {}
+
+    function extractSheetId(input) {
+      const trimmed = (input || '').trim();
+      const m = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      return m ? m[1] : trimmed;
+    }
+
+    function parseCsv(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(field);
+            field = '';
+          } else if (ch === '\r' && next === '\n') {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function normalizeRowsFromMatrix(matrix) {
+      if (!matrix || matrix.length < 2) return [];
+      const headers = matrix[0].map(h => String(h || '').trim().toLowerCase());
+      const idx = (predicates, fallback) => {
+        for (const p of predicates) {
+          const i = headers.findIndex(h => h.includes(p));
+          if (i !== -1) return i;
+        }
+        return fallback;
+      };
+
+      const iCode = idx(['category code', 'code'], 0);
+      const iParent = idx(['parent code', 'parent'], 1);
+      const iL1 = idx(['level 1', 'department'], 2);
+      const iL2 = idx(['level 2'], 3);
+      const iL3 = idx(['level 3'], 4);
+      const iL4 = idx(['level 4'], 5);
+      const iL5 = idx(['level 5'], 6);
+      const iPath = idx(['full path', 'path'], 7);
+      const iDepth = idx(['depth'], 8);
+
+      const parsed = [];
+      for (let r = 1; r < matrix.length; r++) {
+        const cells = matrix[r];
+        if (!cells || cells.length < 3) continue;
+        const l1 = String(cells[iL1] || '').trim();
+        if (!l1) continue;
+        const l2 = String(cells[iL2] || '').trim();
+        const l3 = String(cells[iL3] || '').trim();
+        const l4 = String(cells[iL4] || '').trim();
+        const l5 = String(cells[iL5] || '').trim();
+        const levels = [l1, l2, l3, l4, l5].filter(Boolean);
+        const code = String(cells[iCode] || '').trim() || `ROW-${r}`;
+        const parent = String(cells[iParent] || '').trim();
+        const path = String(cells[iPath] || '').trim() || levels.join(' > ');
+        const depthVal = parseInt(cells[iDepth], 10);
+        parsed.push({
+          code,
+          parent,
+          l1,
+          l2,
+          l3,
+          l4,
+          l5,
+          path,
+          depth: Number.isFinite(depthVal) ? depthVal : levels.length
+        });
+      }
+      return parsed;
+    }
+
+    function buildTreeData(rows) {
+      deptColors = { ...BASE_DEPT_COLORS };
+      let extraIdx = 0;
+
+      const root = {
+        id: 'ROOT',
+        code: 'ROOT',
+        parentCode: '—',
+        name: 'Brand Catalog',
+        dept: 'Brand Catalog',
+        level: 0,
+        fullPath: 'Brand Catalog',
+        children: []
+      };
+
+      const nodeMap = new Map();
+      nodeMap.set('ROOT', root);
+
+      function getOrCreate(id, parentId, name, dept, level, fullPath) {
+        if (nodeMap.has(id)) return nodeMap.get(id);
+        const node = {
+          id,
+          code: id,
+          parentCode: parentId,
+          name,
+          dept,
+          level,
+          fullPath,
+          children: []
+        };
+        nodeMap.set(id, node);
+        const parentNode = nodeMap.get(parentId);
+        if (parentNode) {
+          parentNode.children.push(node);
+        }
+        return node;
+      }
+
+      for (const r of rows) {
+        if (!deptColors[r.l1]) {
+          deptColors[r.l1] = EXTRA_PALETTE[extraIdx % EXTRA_PALETTE.length];
+          extraIdx++;
+        }
+
+        const levelNames = [r.l1, r.l2, r.l3, r.l4, r.l5].filter(Boolean);
+        const parts = r.code.split('.');
+        let prevId = 'ROOT';
+
+        for (let i = 0; i < levelNames.length; i++) {
+          const isLeaf = i === levelNames.length - 1;
+          const nodeCode =
+            parts.length >= levelNames.length
+              ? parts.slice(0, i + 1).join('.')
+              : isLeaf
+              ? r.code
+              : `${prevId === 'ROOT' ? '' : prevId + '.'}${levelNames[i]}`;
+          const nodePath = levelNames.slice(0, i + 1).join(' > ');
+          getOrCreate(nodeCode, prevId, levelNames[i], r.l1, i + 1, nodePath);
+          prevId = nodeCode;
+        }
+      }
+
+      function computeLeafCounts(node) {
+        if (!node.children || node.children.length === 0) {
+          node.leafCount = 1;
+          return 1;
+        }
+        let sum = 0;
+        for (const ch of node.children) {
+          sum += computeLeafCounts(ch);
+        }
+        node.leafCount = sum;
+        return sum;
+      }
+      computeLeafCounts(root);
+
+      return root;
+    }
+
+    function setSyncStatus(mode, text) {
+      const badge = document.getElementById('syncStatusBadge');
+      const dot = document.getElementById('syncStatusDot');
+      const label = document.getElementById('syncStatusText');
+      label.textContent = text;
+
+      if (mode === 'live') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+      } else if (mode === 'loading') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-50 text-sky-800 border border-sky-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse';
+      } else if (mode === 'csv') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-800 border border-indigo-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-indigo-500';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+      }
+    }
+
+    function fetchSheetViaJsonp(sheetId, sheetTab) {
+      return new Promise((resolve, reject) => {
+        const cbName = '__gvizCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error('JSONP timeout'));
+        }, 7000);
+
+        function cleanup() {
+          clearTimeout(timeout);
+          if (script.parentNode) script.parentNode.removeChild(script);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        }
+
+        window[cbName] = (resp) => {
+          cleanup();
+          if (!resp || resp.status === 'error' || !resp.table) {
+            reject(new Error('Sheet returned an error or requires sign-in'));
+            return;
+          }
+          const cols = (resp.table.cols || []).map(c => c.label || '');
+          const rows = (resp.table.rows || []).map(r =>
+            (r.c || []).map(cell => (cell && cell.v !== null && cell.v !== undefined ? String(cell.v) : ''))
+          );
+          resolve([cols, ...rows]);
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error('Unable to reach Google Sheet'));
+        };
+
+        const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?tqx=out:json;responseHandler:${cbName}&sheet=${encodeURIComponent(sheetTab)}`;
+        script.src = url;
+        document.head.appendChild(script);
+      });
+    }
+
+    async function syncFromGoogleSheet(showFeedback = false) {
+      setSyncStatus('loading', 'Syncing Sheet...');
+      const csvUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.sheetId)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(state.sheetTab)}`;
+
+      try {
+        const res = await fetch(csvUrl, { mode: 'cors' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+          throw new Error('Sheet is private');
+        }
+        const matrix = parseCsv(text);
+        const parsed = normalizeRowsFromMatrix(matrix);
+        if (parsed.length === 0) throw new Error('No category rows found');
+
+        applyLoadedRows(parsed, 'live');
+        if (showFeedback) showToast(`Synced ${parsed.length} rows from Google Sheet`);
+        return;
+      } catch (fetchErr) {
+        // Fallback to JSONP (works on local file:// origins when Sheet is link-shared)
+        try {
+          const matrix = await fetchSheetViaJsonp(state.sheetId, state.sheetTab);
+          const parsed = normalizeRowsFromMatrix(matrix);
+          if (parsed.length === 0) throw new Error('No category rows found');
+
+          applyLoadedRows(parsed, 'live');
+          if (showFeedback) showToast(`Synced ${parsed.length} rows from Google Sheet`);
+          return;
+        } catch (jsonpErr) {
+          setSyncStatus('snapshot', `Snapshot (${currentRows.length} rows · Sheet private)`);
+          if (showFeedback) {
+            showToast('Sheet is private — share as Viewer or use Import CSV');
+          }
+        }
+      }
+    }
+
+    function applyLoadedRows(rows, sourceMode) {
+      currentRows = rows;
+      FULL_TREE = buildTreeData(currentRows);
+
+      const deptCount = FULL_TREE.children.length;
+      document.getElementById('headerSubtitle').textContent =
+        `5-Level Taxonomy · ${deptCount} Departments · ${FULL_TREE.leafCount} Leaf Segments · Synced with Google Sheets`;
+
+      if (sourceMode === 'live') {
+        const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        setSyncStatus('live', `Live Sheet (${FULL_TREE.leafCount} rows · ${timeStr})`);
+      } else if (sourceMode === 'csv') {
+        setSyncStatus('csv', `CSV Loaded (${FULL_TREE.leafCount} rows)`);
+      }
+
+      if (state.activeDept !== 'ALL' && !FULL_TREE.children.some(c => c.name === state.activeDept)) {
+        state.activeDept = 'ALL';
+      }
+
+      renderDeptPills();
+      renderLegend();
+      rebuildHierarchy(true);
+    }
+
+    let rootHierarchy = null;
+    const svg = d3.select('#treeSvg');
+    const gRoot = svg.append('g').attr('class', 'zoom-layer');
+    const gLinks = gRoot.append('g').attr('class', 'links-layer');
+    const gNodes = gRoot.append('g').attr('class', 'nodes-layer');
+
+    const zoomBehavior = d3.zoom()
+      .scaleExtent([0.15, 3])
+      .on('zoom', (event) => {
+        gRoot.attr('transform', event.transform);
+      });
+
+    svg.call(zoomBehavior);
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2600);
+    }
+
+    function getActiveSubtreeData() {
+      if (state.activeDept === 'ALL') {
+        return structuredClone(FULL_TREE);
+      }
+      const deptNode = FULL_TREE.children.find(c => c.name === state.activeDept);
+      return structuredClone(deptNode || FULL_TREE);
+    }
+
+    function applyDepthCollapse(node, maxRelativeDepth) {
+      if (node.depth >= maxRelativeDepth) {
+        if (node.children) {
+          node._children = node.children;
+          node.children = null;
+        }
+      } else {
+        if (node._children) {
+          node.children = node._children;
+          node._children = null;
+        }
+        if (node.children) {
+          node.children.forEach(ch => applyDepthCollapse(ch, maxRelativeDepth));
+        }
+      }
+    }
+
+    function applySearchExpansion(root, query) {
+      state.matchedIds.clear();
+      const q = query.trim().toLowerCase();
+      if (!q) return 0;
+
+      function expandAll(n) {
+        if (n._children) {
+          n.children = n._children;
+          n._children = null;
+        }
+        if (n.children) n.children.forEach(expandAll);
+      }
+      expandAll(root);
+
+      function markMatches(n) {
+        const selfMatch =
+          n.data.name.toLowerCase().includes(q) ||
+          n.data.code.toLowerCase().includes(q) ||
+          n.data.parentCode.toLowerCase().includes(q);
+        if (selfMatch) state.matchedIds.add(n.data.id);
+
+        let descendantMatch = false;
+        if (n.children) {
+          for (const ch of n.children) {
+            if (markMatches(ch)) descendantMatch = true;
+          }
+          if (!descendantMatch && !selfMatch && n.depth >= 1) {
+            n._children = n.children;
+            n.children = null;
+          }
+        }
+        return selfMatch || descendantMatch;
+      }
+      markMatches(root);
+      return state.matchedIds.size;
+    }
+
+    function rebuildHierarchy(shouldFit = true) {
+      const data = getActiveSubtreeData();
+      rootHierarchy = d3.hierarchy(data);
+      const baseLevel = rootHierarchy.data.level;
+      const targetRelativeDepth = Math.max(1, state.expandDepth - baseLevel);
+      applyDepthCollapse(rootHierarchy, targetRelativeDepth);
+
+      if (state.searchQuery.trim()) {
+        const count = applySearchExpansion(rootHierarchy, state.searchQuery);
+        const countEl = document.getElementById('searchCount');
+        countEl.textContent = `${count} match${count === 1 ? '' : 'es'}`;
+        countEl.classList.remove('hidden');
+      } else {
+        document.getElementById('searchCount').classList.add('hidden');
+      }
+
+      const found = findNodeById(rootHierarchy, state.selectedId);
+      if (!found) {
+        state.selectedId = rootHierarchy.data.id;
+      }
+
+      renderTree(shouldFit);
+      updateInspector(findNodeById(rootHierarchy, state.selectedId) || rootHierarchy);
+    }
+
+    function findNodeById(node, id) {
+      if (!node) return null;
+      if (node.data.id === id) return node;
+      const kids = node.children || node._children || [];
+      for (const ch of kids) {
+        const res = findNodeById(ch, id);
+        if (res) return res;
+      }
+      return null;
+    }
+
+    function getNodeColor(d) {
+      return deptColors[d.data.dept] || '#0f172a';
+    }
+
+    function renderTree(shouldFit = false) {
+      const nodes = rootHierarchy.descendants();
+      const links = rootHierarchy.links();
+
+      document.getElementById('visibleStats').textContent =
+        `Showing ${nodes.length} node${nodes.length === 1 ? '' : 's'} · ${rootHierarchy.data.leafCount} leaf segments`;
+
+      if (state.layoutMode === 'horizontal') {
+        const dx = 28;
+        const dy = 240;
+        const treeLayout = d3.tree().nodeSize([dx, dy]).separation((a, b) => (a.parent === b.parent ? 1.05 : 1.35));
+        treeLayout(rootHierarchy);
+
+        const linkGen = d3.linkHorizontal()
+          .x(d => d.y)
+          .y(d => d.x);
+
+        const linkSel = gLinks.selectAll('path.link-path')
+          .data(links, d => d.target.data.id);
+
+        linkSel.exit().remove();
+
+        linkSel.enter()
+          .append('path')
+          .attr('class', 'link-path')
+          .merge(linkSel)
+          .attr('d', linkGen)
+          .attr('stroke', d => getNodeColor(d.target))
+          .attr('stroke-opacity', d => {
+            if (state.matchedIds.size > 0) {
+              return state.matchedIds.has(d.target.data.id) ? 0.85 : 0.25;
+            }
+            return 0.35;
+          })
+          .attr('stroke-width', d => (d.target.data.id === state.selectedId ? 2.5 : 1.5));
+
+        const nodeSel = gNodes.selectAll('g.node-group')
+          .data(nodes, d => d.data.id);
+
+        nodeSel.exit().remove();
+
+        const nodeEnter = nodeSel.enter()
+          .append('g')
+          .attr('class', 'node-group')
+          .on('click', (event, d) => handleNodeClick(d));
+
+        nodeEnter.append('circle').attr('class', 'node-circle');
+        nodeEnter.append('text').attr('class', 'node-label');
+        nodeEnter.append('text').attr('class', 'node-badge');
+
+        const nodeMerge = nodeEnter.merge(nodeSel)
+          .attr('transform', d => `translate(${d.y},${d.x})`);
+
+        nodeMerge.select('circle.node-circle')
+          .attr('r', d => {
+            if (d.data.id === state.selectedId) return 7;
+            if (d.depth === 0) return 7;
+            return d._children ? 6 : 4.5;
+          })
+          .attr('fill', d => {
+            if (state.matchedIds.has(d.data.id)) return '#f59e0b';
+            return d._children ? getNodeColor(d) : '#ffffff';
+          })
+          .attr('stroke', d => {
+            if (d.data.id === state.selectedId) return '#0f172a';
+            return getNodeColor(d);
+          })
+          .attr('stroke-width', d => (d.data.id === state.selectedId ? 3 : 2));
+
+        nodeMerge.select('text.node-label')
+          .attr('dy', '0.32em')
+          .attr('x', d => (d.children ? -11 : 11))
+          .attr('text-anchor', d => (d.children ? 'end' : 'start'))
+          .attr('transform', null)
+          .attr('font-size', d => (d.depth === 0 ? '13px' : d.data.level === 1 ? '12.5px' : '11.5px'))
+          .attr('font-weight', d => (d.depth <= 1 || d.data.id === state.selectedId || state.matchedIds.has(d.data.id) ? '600' : '500'))
+          .attr('fill', d => {
+            if (state.matchedIds.has(d.data.id)) return '#b45309';
+            if (d.data.id === state.selectedId) return '#0f172a';
+            return '#1e293b';
+          })
+          .text(d => {
+            const name = d.data.name;
+            const collapsedCount = d._children ? ` (+${d._children.length})` : '';
+            return `${name}${collapsedCount}`;
+          });
+
+        nodeMerge.select('text.node-badge').text('');
+      } else {
+        const leafCount = Math.max(12, nodes.filter(n => !n.children).length);
+        const radius = Math.max(240, Math.min(680, leafCount * 6.5));
+        const radialLayout = d3.tree()
+          .size([2 * Math.PI, radius])
+          .separation((a, b) => (a.parent === b.parent ? 1 : 2) / Math.max(1, a.depth));
+
+        radialLayout(rootHierarchy);
+
+        const radialLink = d3.linkRadial()
+          .angle(d => d.x)
+          .radius(d => d.y);
+
+        const linkSel = gLinks.selectAll('path.link-path')
+          .data(links, d => d.target.data.id);
+
+        linkSel.exit().remove();
+
+        linkSel.enter()
+          .append('path')
+          .attr('class', 'link-path')
+          .merge(linkSel)
+          .attr('d', radialLink)
+          .attr('stroke', d => getNodeColor(d.target))
+          .attr('stroke-opacity', 0.35)
+          .attr('stroke-width', d => (d.target.data.id === state.selectedId ? 2.5 : 1.4));
+
+        const nodeSel = gNodes.selectAll('g.node-group')
+          .data(nodes, d => d.data.id);
+
+        nodeSel.exit().remove();
+
+        const nodeEnter = nodeSel.enter()
+          .append('g')
+          .attr('class', 'node-group')
+          .on('click', (event, d) => handleNodeClick(d));
+
+        nodeEnter.append('circle').attr('class', 'node-circle');
+        nodeEnter.append('text').attr('class', 'node-label');
+        nodeEnter.append('text').attr('class', 'node-badge');
+
+        const nodeMerge = nodeEnter.merge(nodeSel)
+          .attr('transform', d => `rotate(${(d.x * 180) / Math.PI - 90}) translate(${d.y},0)`);
+
+        nodeMerge.select('circle.node-circle')
+          .attr('r', d => (d.depth === 0 ? 7 : d._children ? 5.5 : 4))
+          .attr('fill', d => {
+            if (state.matchedIds.has(d.data.id)) return '#f59e0b';
+            return d._children ? getNodeColor(d) : '#ffffff';
+          })
+          .attr('stroke', d => (d.data.id === state.selectedId ? '#0f172a' : getNodeColor(d)))
+          .attr('stroke-width', d => (d.data.id === state.selectedId ? 3 : 2));
+
+        nodeMerge.select('text.node-label')
+          .attr('dy', '0.31em')
+          .attr('x', d => (d.x < Math.PI === !d.children ? 9 : -9))
+          .attr('text-anchor', d => (d.x < Math.PI === !d.children ? 'start' : 'end'))
+          .attr('transform', d => (d.x >= Math.PI ? 'rotate(180)' : null))
+          .attr('font-size', d => (d.depth === 0 ? '12.5px' : '11px'))
+          .attr('font-weight', d => (d.depth <= 1 || d.data.id === state.selectedId ? '600' : '500'))
+          .attr('fill', d => (state.matchedIds.has(d.data.id) ? '#b45309' : '#1e293b'))
+          .text(d => {
+            const collapsedCount = d._children ? ` (+${d._children.length})` : '';
+            return `${d.data.name}${collapsedCount}`;
+          });
+
+        nodeMerge.select('text.node-badge').text('');
+      }
+
+      if (shouldFit) {
+        fitToView();
+      }
+    }
+
+    function fitToView() {
+      const container = document.getElementById('diagramContainer');
+      const width = container.clientWidth || 800;
+      const height = container.clientHeight || 600;
+      const bbox = gRoot.node().getBBox();
+      if (!bbox || bbox.width === 0 || bbox.height === 0) return;
+
+      const padding = 48;
+      const scaleX = (width - padding * 2) / bbox.width;
+      const scaleY = (height - padding * 2) / bbox.height;
+      const scale = Math.max(0.2, Math.min(1.25, Math.min(scaleX, scaleY)));
+
+      const tx = width / 2 - (bbox.x + bbox.width / 2) * scale;
+      const ty = height / 2 - (bbox.y + bbox.height / 2) * scale;
+
+      svg.transition()
+        .duration(300)
+        .call(zoomBehavior.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+    }
+
+    function handleNodeClick(d) {
+      state.selectedId = d.data.id;
+      if (d.children) {
+        d._children = d.children;
+        d.children = null;
+      } else if (d._children) {
+        d.children = d._children;
+        d._children = null;
+      }
+      renderTree(false);
+      updateInspector(d);
+    }
+
+    function updateInspector(d) {
+      if (!d) return;
+      const data = d.data;
+      document.getElementById('inspectorName').textContent = data.name;
+      document.getElementById('inspectorCode').textContent = data.code;
+      document.getElementById('inspectorParentCode').textContent = data.parentCode || '—';
+      document.getElementById('inspectorPath').textContent = data.fullPath;
+
+      const badge = document.getElementById('inspectorLevelBadge');
+      badge.textContent = LEVEL_LABELS[data.level] || `Level ${data.level}`;
+      badge.className = `px-2 py-0.5 text-[11px] font-semibold rounded-full border ${
+        DEPT_BG_CLASSES[data.dept] || 'bg-slate-200 text-slate-700 border-slate-300'
+      }`;
+
+      const kids = d.children || d._children || [];
+      document.getElementById('inspectorDirectCount').textContent = kids.length;
+      document.getElementById('inspectorLeafCount').textContent = data.leafCount;
+
+      const toggleBtn = document.getElementById('btnToggleNodeExpand');
+      if (kids.length > 0) {
+        toggleBtn.classList.remove('hidden');
+        toggleBtn.textContent = d.children ? 'Collapse Branch' : 'Expand Branch';
+      } else {
+        toggleBtn.classList.add('hidden');
+      }
+
+      const listEl = document.getElementById('inspectorChildren');
+      listEl.innerHTML = '';
+      if (kids.length === 0) {
+        listEl.innerHTML = '<div class="text-xs text-slate-400 italic py-2">Leaf category (deepest segment)</div>';
+      } else {
+        kids.forEach(ch => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className =
+            'w-full text-left px-2.5 py-2 rounded-lg border border-slate-200 hover:border-teal-400 hover:bg-teal-50/40 transition flex items-center justify-between gap-2';
+          btn.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-xs font-medium text-slate-800 truncate">${escapeHtml(ch.data.name)}</div>
+              <div class="text-[10px] font-mono text-slate-400">${escapeHtml(ch.data.code)}</div>
+            </div>
+            <span class="text-[11px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">${ch.data.leafCount}</span>
+          `;
+          btn.addEventListener('click', () => {
+            if (d._children) {
+              d.children = d._children;
+              d._children = null;
+            }
+            state.selectedId = ch.data.id;
+            renderTree(false);
+            updateInspector(ch);
+          });
+          listEl.appendChild(btn);
+        });
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderLegend() {
+      const el = document.getElementById('legendDepts');
+      el.innerHTML = FULL_TREE.children.map(c => {
+        const col = deptColors[c.name] || '#0f172a';
+        return `<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background-color:${col}"></span>${escapeHtml(c.name)}</span>`;
+      }).join('');
+    }
+
+    function renderDeptPills() {
+      const container = document.getElementById('deptPills');
+      const items = [
+        { key: 'ALL', label: 'All Departments', count: FULL_TREE.leafCount, color: '#0f172a' },
+        ...FULL_TREE.children.map(c => ({
+          key: c.name,
+          label: c.name,
+          count: c.leafCount,
+          color: deptColors[c.name] || '#0f172a'
+        }))
+      ];
+
+      container.innerHTML = '';
+      items.forEach(item => {
+        const active = state.activeDept === item.key;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = active
+          ? 'px-2.5 py-1 rounded-full text-xs font-semibold text-white shadow-sm transition inline-flex items-center gap-1.5'
+          : 'px-2.5 py-1 rounded-full text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition inline-flex items-center gap-1.5';
+        if (active) {
+          btn.style.backgroundColor = item.color;
+        }
+        btn.innerHTML = `<span>${escapeHtml(item.label)}</span><span class="text-[10px] px-1.5 py-0.2 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'}">${item.count}</span>`;
+        btn.addEventListener('click', () => {
+          state.activeDept = item.key;
+          if (item.key !== 'ALL' && state.expandDepth < 3) {
+            state.expandDepth = 3;
+            syncDepthButtons();
+          }
+          renderDeptPills();
+          rebuildHierarchy(true);
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function syncDepthButtons() {
+      document.querySelectorAll('.depth-btn').forEach(btn => {
+        const d = Number(btn.getAttribute('data-depth'));
+        if (d === state.expandDepth) {
+          btn.className = 'depth-btn px-2 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition';
+        } else {
+          btn.className = 'depth-btn px-2 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition';
+        }
+      });
+    }
+
+    function syncLayoutButtons() {
+      const hBtn = document.getElementById('btnLayoutHorizontal');
+      const rBtn = document.getElementById('btnLayoutRadial');
+      if (state.layoutMode === 'horizontal') {
+        hBtn.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition';
+        rBtn.className = 'px-2.5 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition';
+      } else {
+        rBtn.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition';
+        hBtn.className = 'px-2.5 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition';
+      }
+    }
+
+    // Event Listeners
+    document.getElementById('btnSyncSheet').addEventListener('click', () => {
+      syncFromGoogleSheet(true);
+    });
+
+    const sheetModal = document.getElementById('sheetModal');
+    document.getElementById('btnSheetConfig').addEventListener('click', () => {
+      document.getElementById('inputSheetId').value = state.sheetId;
+      document.getElementById('inputSheetTab').value = state.sheetTab;
+      document.getElementById('openSheetLink').href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.sheetId)}/edit`;
+      sheetModal.classList.remove('hidden');
+    });
+
+    document.getElementById('btnCloseModal').addEventListener('click', () => {
+      sheetModal.classList.add('hidden');
+    });
+
+    sheetModal.addEventListener('click', (e) => {
+      if (e.target === sheetModal) sheetModal.classList.add('hidden');
+    });
+
+    document.getElementById('btnSaveAndSync').addEventListener('click', () => {
+      const newId = extractSheetId(document.getElementById('inputSheetId').value);
+      const newTab = document.getElementById('inputSheetTab').value.trim() || DEFAULT_SHEET_TAB;
+      if (newId) {
+        state.sheetId = newId;
+        state.sheetTab = newTab;
+        try {
+          localStorage.setItem('desert_bloom_sheet_id', state.sheetId);
+          localStorage.setItem('desert_bloom_sheet_tab', state.sheetTab);
+        } catch (e) {}
+        sheetModal.classList.add('hidden');
+        syncFromGoogleSheet(true);
+      } else {
+        showToast('Enter a valid Google Sheet ID or URL');
+      }
+    });
+
+    document.getElementById('csvFileInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const matrix = parseCsv(String(reader.result || ''));
+        const parsed = normalizeRowsFromMatrix(matrix);
+        if (parsed.length > 0) {
+          applyLoadedRows(parsed, 'csv');
+          showToast(`Imported ${parsed.length} rows from ${file.name}`);
+        } else {
+          showToast('Could not parse category rows from CSV');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btnLayoutHorizontal').addEventListener('click', () => {
+      state.layoutMode = 'horizontal';
+      syncLayoutButtons();
+      renderTree(true);
+    });
+
+    document.getElementById('btnLayoutRadial').addEventListener('click', () => {
+      state.layoutMode = 'radial';
+      syncLayoutButtons();
+      renderTree(true);
+    });
+
+    document.querySelectorAll('.depth-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.expandDepth = Number(btn.getAttribute('data-depth'));
+        syncDepthButtons();
+        rebuildHierarchy(true);
+      });
+    });
+
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    searchInput.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      clearSearchBtn.classList.toggle('hidden', !state.searchQuery.trim());
+      rebuildHierarchy(true);
+    });
+
+    clearSearchBtn.addEventListener('click', () => {
+      state.searchQuery = '';
+      searchInput.value = '';
+      clearSearchBtn.classList.add('hidden');
+      rebuildHierarchy(true);
+    });
+
+    document.getElementById('btnZoomIn').addEventListener('click', () => {
+      svg.transition().duration(200).call(zoomBehavior.scaleBy, 1.3);
+    });
+
+    document.getElementById('btnZoomOut').addEventListener('click', () => {
+      svg.transition().duration(200).call(zoomBehavior.scaleBy, 0.77);
+    });
+
+    document.getElementById('btnFitView').addEventListener('click', () => {
+      fitToView();
+    });
+
+    document.getElementById('btnToggleNodeExpand').addEventListener('click', () => {
+      const target = findNodeById(rootHierarchy, state.selectedId);
+      if (target) handleNodeClick(target);
+    });
+
+    document.getElementById('btnCopyPath').addEventListener('click', () => {
+      const text = document.getElementById('inspectorPath').textContent || '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('Taxonomy path copied');
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    });
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Taxonomy path copied');
+      } catch (e) {
+        showToast('Unable to copy path');
+      }
+      document.body.removeChild(ta);
+    }
+
+    document.getElementById('btnExportSvg').addEventListener('click', () => {
+      const svgEl = document.getElementById('treeSvg');
+      const serializer = new XMLSerializer();
+      const source = serializer.serializeToString(svgEl);
+      const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'brand_category_tree_diagram.svg';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('SVG exported');
+    });
+
+    window.addEventListener('resize', () => {
+      fitToView();
+    });
+
+    // Initial render with embedded snapshot, then attempt live Google Sheets sync
+    FULL_TREE = buildTreeData(currentRows);
+    renderDeptPills();
+    renderLegend();
+    syncDepthButtons();
+    syncLayoutButtons();
+    rebuildHierarchy(true);
+    syncFromGoogleSheet(false);
+  </script>
+</body>
+</html>
